@@ -36,12 +36,17 @@
   var PITCH_MIN = 70;
   var PITCH_MAX = 520;
 
-  /* Réglages de calibration (à ajuster après des tests en vrai). */
+  /* Réglages de calibration (à ajuster après des tests en vrai).
+   * v3 : la v2 était beaucoup trop sévère (une imitation correcte restait
+   * bloquée autour de 5/100). La courbe est recentrée un peu plus bas et
+   * les pénalités multiplicatives sont adoucies, pour que les notes
+   * s'étalent enfin de 0 à 100 : ~40-65 pour une imitation honnête,
+   * 70-85 pour une très bonne, 90+ pour une quasi parfaite. */
   var CFG = {
     timbreLo: 1.00,      /* distance DTW moyenne = 0 pt de timbre */
-    timbreHi: 0.14,      /* … = 100 pts de timbre */
-    curveK: 6.0,         /* raideur de la courbe finale */
-    curveMid: 0.58,      /* note brute qui donne 50/100 */
+    timbreHi: 0.40,      /* … = 100 pts de timbre */
+    curveK: 5.0,         /* raideur de la courbe finale */
+    curveMid: 0.40,      /* note brute qui donne 50/100 */
     copyDist: 0.045,     /* distance si faible = copie conforme */
     pen: 0.12,           /* pénalité des pas non diagonaux du DTW */
     floorLn: 9           /* plancher spectral sous le pic (en ln de puissance) */
@@ -504,16 +509,16 @@
     for (k in W) { arith += W[k] * parts[k]; geo += W[k] * Math.log(Math.max(0.05, parts[k])); }
     var core = 0.72 * arith + 0.28 * Math.exp(geo);
     /* les sons doivent coller : bonne mélodie sur de mauvais sons = note moyenne au mieux */
-    core *= 0.62 + 0.38 * timbre;
-    /* trop lent / trop rapide : le temps compte autant que le reste */
-    if (duration < 0.85) core *= 0.6 + 0.4 * duration;
+    core *= 0.72 + 0.28 * timbre;
+    /* trop lent / trop rapide : le temps compte, mais seulement quand l'écart est net */
+    if (duration < 0.70) core *= 0.72 + 0.28 * duration;
     /* un son mélodique chanté à plat : la mélodie fait partie de l'identité du mème */
-    core *= 1 - 0.38 * (1 - pitch) * (weightsFor.rel || 0);
+    core *= 1 - 0.28 * (1 - pitch) * (weightsFor.rel || 0);
 
     var flags = {};
     /* du souffle ou du bruit à la place d'une voix : jamais une bonne imitation d'un son tonal */
-    if (A.voiced >= 0.5 && B.voiced < 0.12) { core *= 0.55; flags.noisy = true; }
-    else if (A.voiced >= 0.5 && B.voiced < 0.3) core *= 0.82;
+    if (A.voiced >= 0.5 && B.voiced < 0.12) { core *= 0.62; flags.noisy = true; }
+    else if (A.voiced >= 0.5 && B.voiced < 0.3) { core *= 0.85; }
     /* original rejoué dans le micro : distance quasi nulle, ce qu'aucune voix ne produit */
     if (al.mean < CFG.copyDist && path.length > 12) { core = Math.min(core, 0.55); flags.copy = true; }
 

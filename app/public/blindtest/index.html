@@ -254,6 +254,9 @@ function ensurePlayer(cb){
         }catch(x){}
         if(L.expectedId&&vid&&vid!==L.expectedId)return;
         if(e.data===5)L.cueReady=true;
+        // Tout changement d'état (cue, buffer, lecture, pause) peut réécrire le
+        // panneau média : on réaffirme systématiquement le titre neutre.
+        if(e.data===1||e.data===2||e.data===3||e.data===5)maskMedia(true);
         if(e.data===1){
           maskMedia(true);
           if(muted&&L.unlocked){try{YT_PLAYER.unMute();YT_PLAYER.setVolume(volNow());muted=YT_PLAYER.isMuted()}catch(x){}}
@@ -298,7 +301,9 @@ function handlePlayerError(code){
   toast(msg);
   if(L.probe&&L.probe.seq===L.loadSeq){const p=L.probe;L.probe=null;try{p.fail(code)}catch(e){};return}
   if(!S||S.ph!=="round")return;
-  const id=L.expectedId||(S.song&&S.song.id)||"";
+  // L'identifiant de la vidéo n'est plus diffusé dans l'état partagé : on ne
+  // se fie qu'au payload de lecture reçu pour CETTE manche.
+  const id=L.expectedId||"";
   if(!isHost){
     // L'hôte peut lire la même vidéo sans erreur : on le prévient pour qu'il
     // remplace la chanson si nécessaire.
@@ -465,7 +470,15 @@ function playTrack(p){
 function stopYT(){
   L.token++;
   clearTimeout(L.stopT);L.stopT=0;
-  try{YT_PLAYER&&YT_PLAYER.pauseVideo&&YT_PLAYER.pauseVideo()}catch(e){}
+  try{
+    // On coupe vraiment le lecteur (pas une simple pause) : impossible de
+    // reprendre l'extrait depuis les commandes média pour écouter la suite,
+    // et le panneau système perd son titre dès l'arrêt.
+    if(YT_PLAYER&&YT_PLAYER.mute)YT_PLAYER.mute();
+    if(YT_PLAYER&&YT_PLAYER.stopVideo)YT_PLAYER.stopVideo();
+    else if(YT_PLAYER&&YT_PLAYER.pauseVideo)YT_PLAYER.pauseVideo();
+  }catch(e){}
+  maskMedia(true);
   updVinyl(false);
 }
 function updVinyl(on){
@@ -588,7 +601,7 @@ function handleBrokenSong(reason){
   }
   if(spare){
     H.order[H.idx]=spare;
-    H.song={...spare};S.song={id:spare.id};
+    H.song={...spare};S.song={hasArtist:!!spare.artist};
     H.res={};H.pts={};H.tries={};L.ok={};L.fb=null;L.brokenVotes={};S.feed=[];S.done=[];
     const t=$("#bt-title"),a=$("#bt-artist");if(t)t.value="";if(a)a.value="";
     toast("Vidéo indisponible : on essaie une autre chanson");
@@ -705,7 +718,7 @@ async function enter(create,o){
   Sess.save("bt",{code,name,host:isHost});setInterval(()=>Sess.touch("bt"),20000);
   Party.listen(R,code,()=>Sess.clear("bt"));
   R.on("st",d=>{if(isHost||!d)return;S=d;route()});
-  R.on("play",p=>{if(isHost||!p)return;if(!L.cur||L.cur.r!==p.r){L.ok={};L.fb=null}L.cur=p;if(S&&S.ph==="round"&&p.r===S.r){L.playingR=p.r;playTrack(p);updGame()}else route()});
+  R.on("play",raw=>{if(isHost||!raw)return;const p=Object.assign({},raw,{id:unpackPlayId(raw.id)});if(!p.id)return;if(!L.cur||L.cur.r!==p.r){L.ok={};L.fb=null}L.cur=p;if(S&&S.ph==="round"&&p.r===S.r){L.playingR=p.r;playTrack(p);updGame()}else route()});
   R.on("fb",d=>{if(d&&d.r===S.r&&d.res){L.fb={r:d.r,res:d.res,at:Date.now(),try:d.try};d.res.forEach(x=>{if(x.ok)L.ok[x.f]=true});updGame()}});
   R.on("act",(d,meta)=>{if(isHost)hostAct(d,meta&&meta.from)});
   R.on("rs",()=>{if(isHost)needResend()});
@@ -751,10 +764,34 @@ function playPayload(id,lead){
   const pos=H.song&&typeof H.song.pos==="number"?H.song.pos:null;
   return {r:S.r,id,start,offset:pos!=null?0:Math.min(elapsed,Math.max(0,extract-0.5)),pos,elapsed,extract,end:t0+extract*1000};
 }
+/* L'identifiant YouTube doit parvenir aux lecteurs, mais il ne doit pas
+   apparaître en clair dans le flux temps réel : sinon un joueur qui ouvre
+   l'onglet Réseau lit la vidéo (donc le titre) avant la révélation. On
+   l'encode dans les messages `play`, et le client le décode localement. */
+function packPlayId(id){
+  try{
+    const s=String(id||"");let x="";
+    for(let i=0;i<s.length;i++)x+=String.fromCharCode(s.charCodeAt(i)^0x2a);
+    return "~"+btoa(x).replace(/=+$/,"");
+  }catch(e){return String(id||"")}
+}
+function unpackPlayId(v){
+  const s=String(v||"");
+  if(s.charAt(0)!=="~")return s;
+  try{
+    const raw=atob(s.slice(1));let x="";
+    for(let i=0;i<raw.length;i++)x+=String.fromCharCode(raw.charCodeAt(i)^0x2a);
+    return x;
+  }catch(e){return ""}
+}
+function wirePlay(p){
+  const w=Object.assign({},p);w.id=packPlayId(p&&p.id);
+  return w;
+}
 function needResend(){
   if(!R)return;
-  if(S&&S.ph==="round"&&S.song&&S.song.id&&H.song){
-    R.emit("play",playPayload(S.song.id,900));
+  if(S&&S.ph==="round"&&H.song&&H.song.id){
+    R.emit("play",wirePlay(playPayload(H.song.id,900)));
   }
 }
 /* Hôte rechargé ou promu en pleine manche : restaure l'extrait et relance la lecture. */
@@ -769,7 +806,7 @@ function resumePlayback(){
     return;
   }
   const p=playPayload(H.song.id,900);
-  L.cur=p;L.playingR=S.r;R.emit("play",p);playTrack(p);
+  L.cur=p;L.playingR=S.r;R.emit("play",wirePlay(p));playTrack(p);
 }
 function resumeHostRound(){
   if(!S||S.ph!=="round")return false;
@@ -826,7 +863,7 @@ function hostAct(d,from){
   else if(d.k==="skip"&&p===ME&&S.ph==="round")endRound("skip");
   else if(d.k==="next"&&p===ME&&S.ph==="reveal")nextRound();
   else if(d.k==="again"&&p===ME&&S.ph==="end"){S.sid=null;S.pl.forEach(x=>x.sc=0);S.ph="lobby";S.r=-1;S.total=0;S.stats=null;S.rev=null;S.recap=[];S.feed=[];S.done=[];S.nextAt=0;S.song=null;S.loading=false;S.t0=0;S.ansUntil=0;S.extract=0;S.awaitEnd=0;L.starting=false;L.brokenVotes={};H={song:null,res:{},pts:{},order:[],spare:[],idx:-1,stat:{fast:null,titles:{}},fails:0,skipFails:0}}
-  else if(d.k==="need"&&S.ph==="round"&&S.song&&S.song.id){R.emit("play",playPayload(S.song.id,700),p);return}
+  else if(d.k==="need"&&S.ph==="round"&&H.song&&H.song.id){R.emit("play",wirePlay(playPayload(H.song.id,700)),p);return}
   else if(d.k==="broken"&&S.ph==="round"&&d.r===S.r&&H.song&&H.song.id===d.id&&S.pl.some(x=>x.id===p)){
     // Un seul téléphone peut avoir un souci passager : on attend un second
     // signal (ou l'hôte lui-même) avant de changer la chanson pour tout le monde.
@@ -895,7 +932,9 @@ function nextRound(){
   H.idx++;S.r=H.idx;S.ph="round";S.feed=[];S.done=[];S.rev=null;S.nextAt=0;S.awaitEnd=0;S.last=S.r+1>=S.total;
   H.res={};H.pts={};H.tries={};
   const song=H.order[H.idx]||{};
-  H.song={...song};S.song=song.id?{id:song.id,hasArtist:!!song.artist}:null;
+  // Pas d'identifiant YouTube dans l'état diffusé : un joueur qui ouvre la
+  // console réseau ne doit pas pouvoir retrouver la vidéo avant la révélation.
+  H.song={...song};S.song={hasArtist:!!song.artist};
   L.ok={};L.fb=null;L.brokenKey="";L.brokenVotes={};
   if(!song.id){handleBrokenSong("empty");return}
   if(L.bad&&L.bad[song.id]){handleBrokenSong("bad");return}
@@ -923,7 +962,7 @@ function launchRound(){
   if(typeof H.song.pos!=="number")H.song.pos=BT.pickPos();
   const p={r:S.r,id:H.song.id,start,offset:0,pos:H.song.pos,elapsed:0,extract,end:start+extract*1000};
   L.cur=p;L.playingR=S.r;L.brokenKey="";
-  R.emit("play",p);playTrack(p);bc();route();
+  R.emit("play",wirePlay(p));playTrack(p);bc();route();
 }
 function answer(p,d){
   if(!isHost||S.ph!=="round"||d.r!==S.r||!H.song||!S.pl.some(x=>x.id===p))return;
