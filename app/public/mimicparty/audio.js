@@ -14,7 +14,7 @@
   var SR = 44100;
   var TARGET_ENCODE_SR = 44100;
   var CLIP_SR = 12000; /* fréquence des imitations échangées entre joueurs */
-  var _ctx = null, _mic = null, _sources = new Set(), _cache = new Map(), _bad = {}, _ok = {};
+  var _ctx = null, _mic = null, _sources = new Set(), _cache = new Map(), _bad = {}, _ok = {}, _pending = {};
 
   function ctx() {
     if (_ctx) {
@@ -49,6 +49,8 @@
     if (!meme || !(meme.file || meme.files)) return Promise.reject(new Error("Extrait inconnu"));
     if (_cache.has("m:" + meme.id)) return _cache.get("m:" + meme.id);
     var urls = Array.isArray(meme.files) && meme.files.length ? meme.files : [meme.file];
+    _pending[meme.id] = true;
+    delete _bad[meme.id];
     var p = fetchDecode(urls, 0)
       .then(function (buffer) {
         var start = Number(meme.start) || 0;
@@ -65,6 +67,8 @@
         return out;
       })
       .catch(function (e) { _cache.delete("m:" + meme.id); _bad[meme.id] = true; throw e; });
+    var settle = function () { delete _pending[meme.id]; };
+    p.then(settle, settle);
     _cache.set("m:" + meme.id, p);
     return p;
   }
@@ -72,7 +76,9 @@
   /** Essaie chaque URL à tour de rôle (les pages d'erreur « 200 » d'un site à page unique sont rejetées). */
   function fetchDecode(urls, i) {
     if (i >= urls.length) return Promise.reject(new Error("Extrait introuvable"));
-    return fetch(urls[i], { cache: "force-cache" })
+    /* « no-cache » revalide : sans ça, une ancienne réponse d'erreur (page HTML
+       renvoyée pour un fichier pas encore déployé) restait collée dans le cache. */
+    return fetch(urls[i], { cache: "no-cache" })
       .then(function (res) {
         if (!res.ok) throw new Error("Extrait introuvable");
         var ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
@@ -114,11 +120,15 @@
     return out;
   }
 
-  /** Mèmes dont le fichier a bien été chargé / qui ont échoué (pour l'affichage). */
+  /** Mèmes chargés / échoués / encore en cours (pour l'affichage). */
   function status(list) {
-    var ok = 0, bad = 0, total = (list || []).length;
-    (list || []).forEach(function (m) { if (_ok[m.id]) ok++; else if (_bad[m.id]) bad++; });
-    return { ok: ok, bad: bad, total: total };
+    var ok = 0, bad = 0, pending = 0, total = (list || []).length;
+    (list || []).forEach(function (m) {
+      if (_ok[m.id]) ok++;
+      else if (_bad[m.id]) bad++;
+      else if (_pending[m.id]) pending++;
+    });
+    return { ok: ok, bad: bad, pending: pending, total: total };
   }
 
   /** Vrai si le fichier de ce mème a déjà échoué au chargement (absent, illisible). */

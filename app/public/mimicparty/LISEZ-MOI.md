@@ -26,6 +26,16 @@ Ajoute une ligne dans `TABLE` de `memes.js` (id, nom, emoji, catégorie, difficu
 mots-clés de recherche, ce que ça dit, description), puis relance le script.
 Le jeu coupe le silence, normalise le volume et garde 5 s max (`{ max: 6, start: 1.5 }` en dernier champ pour ajuster).
 
+## 4. Importer depuis le téléphone ou le PC (sans script)
+Dans le salon, la carte « Bibliothèque de mèmes » propose deux boutons à l'hôte :
+- « ➕ Ajouter un mème » : un seul fichier, avec le choix exact du passage ;
+- « 📦 En lot » : choisis la catégorie et la difficulté, puis sélectionne jusqu'à 20 fichiers
+  audio d'un coup. Chaque fichier devient un mème de 6 s pris au début, nommé d'après le
+  fichier. Pratique pour un dossier de sons TikTok ou de mèmes téléchargés.
+
+Les imports restent dans la bibliothèque locale du navigateur (IndexedDB) et sont partagés
+au salon. Pour un très gros dossier, fais plusieurs lots de 20.
+
 ## Droits
 Ces extraits viennent de contenus protégés : très bien pour des soirées entre amis, mais
 n'héberge pas publiquement le dossier `sounds/` sans autorisation.

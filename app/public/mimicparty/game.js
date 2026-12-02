@@ -47,7 +47,8 @@
     revealDone: {}, wheelShown: false, lastTick: 0, audioRid: "", modalOpen: false,
     vol: 80, clipPending: {}, clipAsk: 0, starting: false,
     ph: "", audioState: "", audioLoading: "", qrUrl: "",
-    recap: [], fav: {}, vote: "", voteRid: "", sndOk: 0, sndPreloaded: false, busy: ""
+    recap: [], fav: {}, vote: "", voteRid: "", sndOk: 0, sndStarted: false, sndLoading: false,
+    sndPreloaded: false, busy: ""
   };
   var IMP = null; // état de la modale d'import
 
@@ -1058,21 +1059,41 @@
         "</div></div>";
     }).join("");
     return (isHost
-      ? '<div class="row between" style="margin-bottom:8px"><span class="mp-count">' + list.length + " mème(s) importé(s)</span>" +
-        '<button type="button" class="btn" data-a="addMeme">➕ Ajouter un mème</button></div>'
+      ? '<div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:8px"><span class="mp-count">' + list.length + " mème(s) importé(s)</span>" +
+        '<span class="row" style="gap:8px"><button type="button" class="btn" data-a="addBatch">📦 En lot</button>' +
+        '<button type="button" class="btn" data-a="addMeme">➕ Ajouter un mème</button></span></div>'
       : '<p class="hint" style="margin-top:0">' + (list.length ? "Mèmes partagés par l’hôte :" : "L’hôte n’a pas encore partagé de mème perso.") + "</p>") +
       (rows ? '<div class="mp-lib-list">' + rows + "</div>" : "") +
       '<p class="hint">MP3, WAV, OGG, M4A ou vidéo (MP4, WebM, MOV) : choisis le passage exact de 2 à 10 secondes. Les imports restent sur ton appareil, et sont partagés au salon seulement si tu le demandes.</p>';
   }
 
-  /** État des fichiers audio (visible par l'hôte) : dit tout de suite si sounds/v2/ est vide. */
+  /** État des fichiers audio (visible par l'hôte) : progression, prêts, ou vraie erreur de chargement. */
   function sndBanner() {
-    if (!isHost || !L.sndPreloaded) return "";
+    if (!isHost || !L.sndStarted) return "";
     var st = MimicAudio.status(MimicBank.OFFICIAL);
-    if (!st.ok) {
-      return '<p class="mpx-warn">⚠️ Aucun son trouvé dans <b>sounds/v2/</b>. Dans le dossier du jeu, lance <code>node tools/fetch-sounds.js</code> (voir LISEZ-MOI.md).</p>';
+    var retry = '<button type="button" class="btn" data-a="retrySounds">Réessayer</button>';
+    var html;
+    if (!st.total) {
+      html = '<p class="mpx-warn">⚠️ Aucun mème dans la banque officielle.</p>';
+    } else if (st.pending) {
+      /* Préchargement en cours : surtout ne pas annoncer « aucun son » pendant que les fichiers arrivent. */
+      html = '<p class="mp-small mp-muted">⏳ Préparation des sons… ' +
+        (st.ok + st.bad) + "/" + st.total + " vérifiés.</p>";
+    } else if (!st.ok) {
+      html = '<p class="mpx-warn">⚠️ Les ' + st.total + " son(s) n'ont pas pu être chargés par ce navigateur. " +
+        "Vérifie que <b>sounds/v2/</b> est bien déployé, puis " + retry + ".</p>";
+    } else {
+      html = '<p class="mp-small mp-muted">🔊 ' + st.ok + " son(s) prêt(s)" +
+        (st.bad ? " · " + st.bad + " indisponible(s), ignoré(s) " + retry : "") + ".</p>";
     }
-    return '<p class="mp-small mp-muted">🔊 ' + st.ok + " son(s) prêt(s)" + (st.bad ? " · " + st.bad + " manquant(s), ignoré(s)" : "") + ".</p>";
+    return '<span id="mp-snd">' + html + "</span>";
+  }
+
+  /** Rafraîchit seulement le bandeau (sans reconstruire tout le salon). */
+  function refreshSndBanner() {
+    var box = $id("mp-snd");
+    if (!box || !isHost) return;
+    box.outerHTML = sndBanner();
   }
 
   function renderLobby() {
@@ -1889,7 +1910,7 @@
     st.textContent =
       ".mpx-say{margin:6px 0 2px;font-weight:700;font-size:.98rem}" +
       ".mpx-warn{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(255,160,0,.16);font-size:.85rem}" +
-      ".mpx-warn code{font-size:.8rem}" +
+      ".mpx-warn code{font-size:.8rem}#mp-snd .btn{display:inline-block;padding:3px 10px;margin-left:4px;font-size:.8rem}" +
       ".mpx-verdict{font-size:.84rem;font-weight:800;margin-top:2px}" +
       ".mpx-verdict.lime,.mpx-rec small.lime{color:#168a3a}.mpx-verdict.amber,.mpx-rec small.amber{color:#b36b00}.mpx-verdict.pink,.mpx-rec small.pink{color:#d6204f}" +
       ".mpx-parts{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 10px;margin-top:6px}" +
@@ -1984,12 +2005,12 @@
   /* ============================================================
      MODALE D'IMPORT
      ============================================================ */
-  function openImport() {
+  function openImport(mode) {
     if (!isHost) return;
     IMP = {
-      kind: "audio", file: null, buffer: null, probe: null, encoded: null,
+      kind: mode === "batch" ? "batch" : "audio", file: null, buffer: null, probe: null, encoded: null,
       start: 0, len: 6, thumb: "", cat: "international", diff: 2, name: "", desc: "",
-      busy: false, progress: 0
+      busy: false, progress: 0, batch: [], batchBusy: false, batchDone: 0
     };
     L.modalOpen = true;
     var m = $id("mp-modal");
@@ -1998,7 +2019,7 @@
   }
 
   function closeImport() {
-    if (IMP && IMP.busy) return;
+    if (IMP && (IMP.busy || IMP.batchBusy)) return;
     if (IMP && IMP.probe && IMP.probe.url) { try { URL.revokeObjectURL(IMP.probe.url); } catch (e) {} }
     IMP = null; L.modalOpen = false;
     var m = $id("mp-modal");
@@ -2012,9 +2033,126 @@
     if (el) el.style.width = pct(IMP.progress);
   }
 
+  function batchName(file) {
+    var n = String((file && file.name) || "Mème").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    return n.slice(0, 42) || "Mème";
+  }
+
+  function batchHtml(catOpts) {
+    var rows = (IMP.batch || []).map(function (e) {
+      var icon = e.status === "ok" ? "✅" : e.status === "error" ? "⚠️" : e.status === "work" ? "⏳" : "•";
+      var meta = e.status === "error" ? (e.msg || "Fichier illisible")
+        : e.status === "ok" ? (Number(e.dur).toFixed(1) + "s · importé")
+        : e.status === "work" ? "Conversion…" : "En attente";
+      return '<div class="mp-lib-item"><span class="mp-lib-thumb">' + icon + "</span><div><b>" + esc(e.name) +
+        "</b><small>" + esc(meta) + "</small></div></div>";
+    }).join("");
+    var count = (IMP.batch || []).length;
+    var dis = IMP.batchBusy ? " disabled" : "";
+    return '<p class="hint" style="margin-top:0">Choisis la catégorie et la difficulté, puis sélectionne plusieurs fichiers audio d’un coup. Chaque fichier devient un mème de 6 s pris au début (idéal pour un dossier de sons TikTok ou de mèmes téléchargés).</p>' +
+      '<div class="row" style="gap:8px"><div class="mp-field" style="flex:1"><label for="mp-meme-cat">Catégorie</label><select id="mp-meme-cat"' + dis + ">" + catOpts + "</select></div>" +
+      '<div class="mp-field" style="flex:0 0 120px"><label for="mp-meme-diff">Difficulté</label><select id="mp-meme-diff"' + dis + ">" +
+      [1, 2, 3].map(function (d) { return '<option value="' + d + '"' + (Number(IMP.diff) === d ? " selected" : "") + ">" + diffLabel(d) + "</option>"; }).join("") + "</select></div></div>" +
+      '<label class="mp-drop"><span class="ico">📦</span><b>' + (count ? "Ajouter d’autres fichiers" : "Choisir des fichiers audio") + "</b>" +
+      '<div class="mp-small mp-muted">MP3, WAV, OGG, M4A · 20 fichiers maximum par lot</div>' +
+      '<input type="file" multiple accept="audio/*" data-file="batch"' + dis + "></label>" +
+      (IMP.batchBusy ? '<div class="mp-progline"><i id="mp-prog" style="width:' + pct(count ? IMP.batchDone / count : 0) + '"></i></div>' +
+        '<p class="mp-small mp-muted">Import en cours… ' + (IMP.batchDone || 0) + "/" + count + " · garde la fenêtre ouverte jusqu’au bout.</p>" : "") +
+      (rows ? '<div class="mp-lib-list">' + rows + "</div>" : "") +
+      '<div class="mp-modal-actions"><button type="button" class="btn" data-a="closeImport"' + dis + ">Fermer</button></div>" +
+      '<p class="mp-error" id="mp-import-msg"></p>' +
+      '<p class="hint">Les mèmes sont enregistrés sur ton appareil puis partagés au salon, comme un import normal.</p>';
+  }
+
+  /** Importe plusieurs fichiers audio d'affilée, un par un (mémoire maîtrisée). */
+  function importBatchFiles(files) {
+    if (!IMP || IMP.kind !== "batch" || IMP.batchBusy) return;
+    readImportForm();
+    var list = Array.prototype.slice.call(files || []).slice(0, 20);
+    if (!list.length) return;
+    IMP.batch = list.map(function (f) {
+      return { file: f, name: batchName(f), dur: 0, status: "wait", msg: "", buffer: null };
+    });
+    IMP.batchBusy = true; IMP.batchDone = 0; IMP.batchOk = 0;
+    renderImport();
+    var i = 0;
+    function next() {
+      if (!IMP) return;
+      if (i >= IMP.batch.length) {
+        IMP.batchBusy = false;
+        var ignored = IMP.batch.length - (IMP.batchOk || 0);
+        renderImport();
+        toast("✅ " + (IMP.batchOk || 0) + " mème(s) importé(s)" + (ignored ? " · " + ignored + " ignoré(s)" : ""));
+        if (S && S.ph === "lobby") { L.sig = ""; render(); }
+        else render();
+        return;
+      }
+      var e = IMP.batch[i];
+      e.status = "work";
+      renderImport();
+      MimicAudio.loadAudioFile(e.file)
+        .then(function (buf) {
+          if (!(buf.duration >= 1)) throw new Error("trop court");
+          var len = clamp(Math.round(Math.min(6, buf.duration) * 2) / 2, 2, Math.min(10, buf.duration));
+          var sliced = MimicAudio.sliceBuffer(buf, 0, len);
+          return MimicAudio.encodeBuffer(sliced, function (p) {
+            var el = $id("mp-prog");
+            if (el && IMP) el.style.width = pct((i + p) / IMP.batch.length);
+          }).then(function (out) {
+            if (!out || !out.data) throw new Error("encodage impossible");
+            var id = "mp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+            var item = {
+              id: id, name: e.name, emoji: "🎵", cat: IMP.cat, diff: IMP.diff,
+              dur: Math.round((out.dur || len) * 10) / 10, desc: "", img: "",
+              data: out.data, mime: out.mime || "", shared: true
+            };
+            return saveCustom(item).then(function () {
+              custom.unshift(item);
+              e.status = "ok"; e.dur = item.dur; IMP.batchOk = (IMP.batchOk || 0) + 1;
+              R.emit("meme", {
+                id: item.id, name: item.name, cat: item.cat, diff: item.diff, dur: item.dur,
+                desc: "", img: "", data: item.data, mime: item.mime, shared: true
+              }).catch(function () {});
+            });
+          });
+        })
+        .catch(function (err) {
+          e.status = "error";
+          e.msg = err && err.message ? err.message : "fichier illisible";
+        })
+        .then(function () {
+          e.buffer = null; /* libère la mémoire avant le fichier suivant */
+          if (!IMP) return;
+          IMP.batchDone = i + 1;
+          i++;
+          renderImport();
+          setTimeout(next, 0);
+        });
+    }
+    next();
+  }
+
   function renderImport() {
     var m = $id("mp-modal");
     if (!m || !IMP) return;
+    var head = '<div class="mp-modal-head"><h2 id="mp-modal-title">➕ ' +
+      (IMP.kind === "batch" ? "Importer plusieurs mèmes" : "Ajouter un mème") + "</h2>" +
+      '<button type="button" class="mp-iconbtn" data-a="closeImport" aria-label="Fermer"' +
+      (IMP.busy || IMP.batchBusy ? " disabled" : "") + ">✕</button></div>";
+    var tabs = '<div class="mp-tabs">' +
+      [["audio", "🎵 Audio"], ["video", "🎬 Vidéo"], ["batch", "📦 En lot"]].map(function (t) {
+        return '<button type="button" class="pill ' + (IMP.kind === t[0] ? "on" : "") + '" data-a="importTab" data-v="' + t[0] + '"' +
+          (IMP.busy || IMP.batchBusy ? " disabled" : "") + ">" + t[1] + "</button>";
+      }).join("") + "</div>";
+    var catOpts = MimicBank.CATS.map(function (c) {
+      return '<option value="' + c.id + '"' + (c.id === IMP.cat ? " selected" : "") + ">" + c.emoji + " " + esc(c.label) + "</option>";
+    }).join("");
+    if (IMP.kind === "batch") {
+      m.innerHTML = head + tabs + batchHtml(catOpts);
+      var bmsg = $id("mp-import-msg");
+      if (bmsg) bmsg.textContent = "";
+      return;
+    }
     var has = IMP.buffer || IMP.probe;
     var dur = IMP.buffer ? IMP.buffer.duration : IMP.probe ? IMP.probe.duration : 0;
     var maxLen = Math.min(10, Math.max(2, Math.round((dur || 2) * 2) / 2));
@@ -2022,19 +2160,13 @@
     var maxStart = Math.max(0, (dur || 0) - len);
     var start = clamp(IMP.start || 0, 0, maxStart);
     IMP.len = len; IMP.start = start;
-    var catOpts = MimicBank.CATS.map(function (c) {
-      return '<option value="' + c.id + '"' + (c.id === IMP.cat ? " selected" : "") + ">" + c.emoji + " " + esc(c.label) + "</option>";
-    }).join("");
     var rangeHtml = !has ? "" :
       '<div class="mp-field"><label>Extrait à imiter</label>' +
       '<input type="range" class="mp-range" data-range="start" min="0" max="' + maxStart.toFixed(2) + '" step="0.1" value="' + start.toFixed(2) + '">' +
       '<div class="mp-range-row"><span>Début ' + start.toFixed(1) + "s</span><span>sur " + dur.toFixed(1) + "s</span></div>" +
       '<input type="range" class="mp-range" data-range="len" min="2" max="' + maxLen + '" step="0.5" value="' + len.toFixed(1) + '">' +
       '<div class="mp-range-row"><span>Durée ' + len.toFixed(1) + "s</span><span>2 à 10 s</span></div></div>";
-    m.innerHTML = '<div class="mp-modal-head"><h2 id="mp-modal-title">➕ Ajouter un mème</h2>' +
-      '<button type="button" class="mp-iconbtn" data-a="closeImport" aria-label="Fermer">✕</button></div>' +
-      '<div class="mp-tabs"><button type="button" class="pill ' + (IMP.kind === "audio" ? "on" : "") + '" data-a="importTab" data-v="audio"' + (IMP.busy ? " disabled" : "") + ">🎵 Audio</button>" +
-      '<button type="button" class="pill ' + (IMP.kind === "video" ? "on" : "") + '" data-a="importTab" data-v="video"' + (IMP.busy ? " disabled" : "") + ">🎬 Vidéo</button></div>" +
+    m.innerHTML = head + tabs +
       '<label class="mp-drop"><span class="ico">' + (IMP.kind === "audio" ? "🎧" : "🎞️") + "</span><b>" + (IMP.file ? esc(IMP.file.name) : "Choisir un fichier") + "</b>" +
       '<div class="mp-small mp-muted">' + (IMP.kind === "audio" ? "MP3, WAV, OGG, M4A" : "MP4, WebM, MOV — l’hôte choisit le passage") + "</div>" +
       '<input type="file" accept="' + (IMP.kind === "audio" ? "audio/*" : "video/*") + '" data-file="src"' + (IMP.busy ? " disabled" : "") + "></label>" +
@@ -2252,10 +2384,18 @@
     if (a === "recShare") return recShare();
     if (a === "next") { if (isHost) nextRound(); return; }
     if (a === "addMeme") return openImport();
+    if (a === "addBatch") return openImport("batch");
+    if (a === "retrySounds") {
+      if (L.sndLoading) return;
+      L.sndPreloaded = false;
+      preloadSounds();
+      toast("Nouvelle tentative de chargement des sons…");
+      return;
+    }
     if (a === "closeImport") return closeImport();
     if (a === "importTab") {
-      if (!IMP || IMP.busy) return;
-      IMP.kind = v === "video" ? "video" : "audio";
+      if (!IMP || IMP.busy || IMP.batchBusy) return;
+      IMP.kind = v === "video" ? "video" : v === "batch" ? "batch" : "audio";
       IMP.file = null; IMP.buffer = null; IMP.encoded = null;
       if (IMP.probe && IMP.probe.url) { try { URL.revokeObjectURL(IMP.probe.url); } catch (x) {} }
       IMP.probe = null;
@@ -2300,6 +2440,10 @@
       if (f) importFile(f);
       return;
     }
+    if (el.dataset.file === "batch") {
+      if (el.files && el.files.length) importBatchFiles(el.files);
+      return;
+    }
     if (el.dataset.file === "thumb") {
       var img = el.files && el.files[0];
       if (!img || !IMP) return;
@@ -2317,11 +2461,20 @@
      DÉMARRAGE
      ============================================================ */
   function preloadSounds() {
-    MimicAudio.preload(MimicBank.OFFICIAL).catch(function () {}).then(function () {
+    if (L.sndLoading) return;
+    L.sndLoading = true;
+    L.sndStarted = true;
+    var list = MimicBank.OFFICIAL;
+    var progress = function () { refreshSndBanner(); };
+    MimicAudio.preload(list, progress).catch(function () {}).then(function () {
+      L.sndLoading = false;
       L.sndPreloaded = true;
-      L.sndOk = MimicAudio.status(MimicBank.OFFICIAL).ok;
+      L.sndOk = MimicAudio.status(list).ok;
       if (S && S.ph === "lobby") { L.sig = ""; render(); }
+      else refreshSndBanner();
     });
+    /* Retour immédiat (surtout après « Réessayer ») : affiche la progression. */
+    refreshSndBanner();
   }
 
   function boot() {

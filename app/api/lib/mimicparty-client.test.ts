@@ -8,11 +8,13 @@ type Meme = {
   name: string;
   emoji: string;
   cat: string;
-  dur: number;
   diff: number;
   desc?: string;
   file: string;
-  start?: number;
+  files: string[];
+  auto: boolean;
+  max: number;
+  start: number;
 };
 type Bank = {
   CATS: Array<{ id: string; label: string; emoji: string }>;
@@ -22,15 +24,32 @@ type Bank = {
   filter: (options?: { cats?: string[]; diff?: number }) => Meme[];
   pick: (pool: Meme[], used?: string[], rnd?: () => number) => Meme | null;
 };
-type Feature = { sr: number; dur: number; mel: Float32Array[]; energy: number[]; onset: number[]; pitch: number[] };
+type Feature = {
+  sr: number;
+  dur: number;
+  vec: Float32Array[];
+  energy: number[];
+  edb: number[];
+  flux: number[];
+  pitch: number[];
+  quiet: number[];
+  level: number;
+  voiced: number;
+};
+type Compared = {
+  score: number;
+  parts: Record<string, number>;
+  weights: Record<string, number> | null;
+  flags: Record<string, boolean>;
+  tip: string;
+};
 type Score = {
   features: (samples: Float32Array | number[], sr: number) => Feature;
-  compare: (orig: Feature | null, rec: Feature | null) => { score: number; parts: Record<string, number> };
-  analyse: (orig: { samples: Float32Array; sr: number }, rec: { samples: Float32Array; sr: number }) => { score: number; parts: Record<string, number> };
+  compare: (orig: Feature | null, rec: Feature | null) => Compared;
+  analyse: (orig: { samples: Float32Array; sr: number }, rec: { samples: Float32Array; sr: number }) => Compared;
   toPoints: (value: unknown) => number;
-  weights: Record<string, number>;
   _internal: {
-    dtw: (a: Float32Array[], b: Float32Array[], band?: number) => number;
+    dtw: (a: Float32Array[], b: Float32Array[]) => { mean: number; path: number[][] };
     resample: (samples: Float32Array, sr: number, target: number) => Float32Array;
   };
 };
@@ -45,12 +64,12 @@ const score = globals.MimicScore;
 
 const SR = 16000;
 
-function tone(freq: number, seconds: number) {
+function tone(freq: number, seconds: number, phase = 0) {
   const n = Math.round(seconds * SR);
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const t = i / SR;
-    const env = 0.35 + 0.65 * Math.abs(Math.sin(2 * Math.PI * 3 * t));
+    const env = 0.35 + 0.65 * Math.abs(Math.sin(2 * Math.PI * 3 * t + phase));
     out[i] = env * 0.6 * Math.sin(2 * Math.PI * freq * t) + 0.25 * Math.sin(2 * Math.PI * freq * 2.01 * t);
   }
   return out;
@@ -84,10 +103,12 @@ describe("Mimic Party — banque de mèmes", () => {
     for (const meme of bank.OFFICIAL) {
       expect(meme.name.length).toBeGreaterThan(0);
       expect(meme.emoji.length).toBeGreaterThan(0);
-      expect(meme.file).toMatch(/^\/mimicparty\/sounds\/[a-z0-9-]+\.mp3$/);
-      expect(meme.dur).toBeGreaterThanOrEqual(0.3);
-      expect(meme.dur).toBeLessThanOrEqual(30);
-      expect(meme.start ?? 0).toBeGreaterThanOrEqual(0);
+      expect(meme.file).toMatch(/^\/mimicparty\/sounds\/v2\/[a-z0-9-]+\.mp3$/);
+      expect(meme.files[0]).toBe(meme.file);
+      expect(meme.auto).toBe(true);
+      expect(meme.max).toBeGreaterThanOrEqual(1);
+      expect(meme.max).toBeLessThanOrEqual(30);
+      expect(meme.start).toBeGreaterThanOrEqual(0);
       expect(bank.CATS.some((c) => c.id === meme.cat)).toBe(true);
       expect(meme.diff).toBeGreaterThanOrEqual(1);
       expect(meme.diff).toBeLessThanOrEqual(3);
@@ -99,6 +120,9 @@ describe("Mimic Party — banque de mèmes", () => {
       const file = path.join(dir, meme.file.replace(/^\/mimicparty\//, ""));
       expect(fs.existsSync(file), `fichier manquant : ${meme.file}`).toBe(true);
       expect(fs.statSync(file).size).toBeGreaterThan(1000);
+      for (const alt of meme.files.slice(1)) {
+        expect(alt).toMatch(/^\/mimicparty\/sounds\/(v2\/)?[a-z0-9-]+\.mp3$/);
+      }
     }
   });
 
@@ -139,10 +163,16 @@ describe("Mimic Party — banque de mèmes", () => {
 describe("Mimic Party — comparaison audio", () => {
   const original = score.features(tone(220, 1.2), SR);
 
-  it("donne 100 à une imitation identique", () => {
-    const result = score.compare(original, score.features(tone(220, 1.2), SR));
-    expect(result.score).toBe(100);
-    for (const value of Object.values(result.parts)) expect(value).toBe(100);
+  it("note très haut une imitation proche, mais plafonne une copie conforme", () => {
+    const close = score.compare(original, score.features(tone(220, 1.2, 0.1), SR));
+    expect(close.score).toBeGreaterThanOrEqual(85);
+    expect(close.parts.timbre).toBeGreaterThanOrEqual(80);
+    expect(close.flags.copy).toBeFalsy();
+
+    /* Même signal exactement = l'original rejoué dans le micro : la v2 le plafonne exprès. */
+    const copy = score.compare(original, score.features(tone(220, 1.2), SR));
+    expect(copy.flags.copy).toBe(true);
+    expect(copy.score).toBeLessThanOrEqual(55);
   });
 
   it("classe une mauvaise hauteur sous l'original, puis le bruit et le silence", () => {
@@ -171,39 +201,42 @@ describe("Mimic Party — comparaison audio", () => {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(100);
     }
-    expect(score.compare(null, original)).toEqual({
-      score: 0,
-      parts: { timbre: 0, pitch: 0, rhythm: 0, energy: 0, pauses: 0, duration: 0 },
-    });
+    const blank = score.compare(null, original);
+    expect(blank.score).toBe(0);
+    expect(blank.parts).toEqual({ timbre: 0, pitch: 0, rhythm: 0, energy: 0, pauses: 0, duration: 0 });
     expect(score.compare(original, null).score).toBe(0);
   });
 
   it("expose une empreinte et une API utilisables par un futur modèle", () => {
     expect(original.sr).toBe(SR);
     expect(original.dur).toBeCloseTo(1.2, 2);
-    expect(original.mel.length).toBe(original.energy.length);
-    expect(original.mel.length).toBe(original.pitch.length);
-    expect(original.energy.length).toBe(original.onset.length);
+    expect(original.vec.length).toBe(original.energy.length);
+    expect(original.vec.length).toBe(original.pitch.length);
+    expect(original.energy.length).toBe(original.quiet.length);
+    expect(original.flux.length).toBe(original.energy.length);
+    expect(original.level).toBeGreaterThan(0);
+    expect(original.voiced).toBeGreaterThan(0);
 
     const empty = score.features(new Float32Array(0), SR);
-    expect(empty.mel).toEqual([]);
+    expect(empty.vec).toEqual([]);
     expect(empty.dur).toBe(0);
 
-    const points = Object.values(score.weights).reduce((a, b) => a + b, 0);
+    const weights = score.compare(original, score.features(tone(220, 1.2, 0.1), SR)).weights ?? {};
+    const points = Object.values(weights).reduce((a, b) => a + b, 0);
     expect(points).toBeCloseTo(1, 6);
     expect(score.toPoints(-10)).toBe(0);
     expect(score.toPoints(42.6)).toBe(43);
     expect(score.toPoints(999)).toBe(100);
     expect(score.toPoints("nope")).toBe(0);
 
-    expect(score._internal.dtw(original.mel, original.mel)).toBe(0);
-    expect(score._internal.dtw(original.mel, score.features(tone(440, 1.2), SR).mel)).toBeGreaterThan(0);
+    expect(score._internal.dtw(original.vec, original.vec).mean).toBe(0);
+    expect(score._internal.dtw(original.vec, score.features(tone(440, 1.2), SR).vec).mean).toBeGreaterThan(0);
     expect(score._internal.resample(new Float32Array(100), SR, 8000).length).toBe(50);
   });
 
   it("compare aussi directement des échantillons via analyse()", () => {
-    const same = score.analyse({ samples: tone(220, 0.9), sr: SR }, { samples: tone(220, 0.9), sr: SR });
-    expect(same.score).toBe(100);
-    expect(same.parts.pitch).toBe(100);
+    const same = score.analyse({ samples: tone(220, 0.9, 0.1), sr: SR }, { samples: tone(220, 0.9), sr: SR });
+    expect(same.score).toBeGreaterThanOrEqual(85);
+    expect(same.parts.pitch).toBeGreaterThanOrEqual(90);
   });
 });
