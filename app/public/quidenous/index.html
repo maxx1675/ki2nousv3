@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="/shared/components.css">
 <style>
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:500 1rem/1.45 "Bricolage Grotesque",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-top:env(safe-area-inset-top,0px)}
+[hidden]{display:none !important}
+*,*::before,*::after{box-sizing:border-box}
 textarea{resize:vertical;min-height:84px;margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--amber);border:2px solid var(--edge);border-radius:99px;padding:5px 13px;font-weight:800}
 .opt{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:2px dashed var(--edge);cursor:pointer}
@@ -62,7 +64,7 @@ summary{cursor:pointer;font-weight:800}
 .pk small{display:block;margin-top:6px;color:var(--muted);font-weight:800}
 .pk.win small{color:var(--ink)}
 .warn{background:var(--amber);border:2px solid var(--edge);border-radius:12px;padding:9px 13px;font-weight:800;margin:0 0 12px;color:#1b1340}
-.chip,.pick.on,.bubble.on,.pk.win,.sq.on,.sq.win,.gb.on{color:#1b1340}
+.chip,.pick.on,.bubble.on,.pk.win,.sq.on,.sq.win,.gb.on,.mode.on,.mode.on small{color:#1b1340}
 .sqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 @media (max-width:480px){.sqs{grid-template-columns:repeat(2,1fr)}}
 .sq{aspect-ratio:auto;min-height:6.5rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;font:inherit;font-weight:700;font-size:.95rem;line-height:1.3;color:var(--ink);background:var(--surface);border:2.5px solid var(--edge);border-radius:14px;padding:10px;cursor:pointer;box-shadow:3px 3px 0 var(--sh);overflow:auto;word-break:break-word}
@@ -116,6 +118,15 @@ html:not([data-anim="off"]) .btn:hover:not(:disabled):not(:active),html:not([dat
 html[data-anim="full"] .logo{animation:wiggle 3.2s ease-in-out infinite}
 html[data-anim="full"] .sq.win,html[data-anim="full"] .pk.win{animation:pop .4s cubic-bezier(.3,1.5,.5,1)}
 html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *::after{animation:none!important;transition:none!important}
+.modes{display:grid;gap:8px;margin-top:8px}
+@media(min-width:740px){.modes{grid-template-columns:repeat(3,1fr)}}
+.mode{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;width:100%;font:inherit;font-weight:800;color:var(--ink);background:var(--bg);border:2.5px solid var(--edge);border-radius:16px;padding:12px;cursor:pointer;box-shadow:3px 3px 0 var(--sh)}
+.mode small{display:block;font-weight:600;color:var(--muted);line-height:1.35}
+.mode.on{background:var(--pink)}
+.mode:disabled{cursor:default;opacity:1}
+.ab{display:grid;gap:8px}
+@media(min-width:560px){.ab{grid-template-columns:1fr 1fr}}
+.ab .pick,.ab .pk{min-height:4.6rem}
 </style>
 <link rel="stylesheet" href="/themes/quidenous.css">
 <link rel="stylesheet" href="/shared/widgets.css">
@@ -136,8 +147,17 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
   <header class="hero">
     <div class="logo">🎉</div>
     <h1>Qui de nous&nbsp;?</h1>
-    <p>Chacun joue sur son téléphone ou son ordinateur : crée un salon, partage le code et jouez ensemble par écrit.</p>
+    <p>Chacun joue sur son téléphone. Dans le salon, choisis le jeu habituel, la version vraiment +18, ou Action ou Vérité.</p>
   </header>
+  <div class="card">
+    <h2>On joue à quoi ?</h2>
+    <div class="modes" id="homemodes">
+      <button type="button" class="mode on" data-act="mode" data-m="classic"><span>🎉 Qui de nous</span><small>Le jeu actuel. Le piquant léger reste une option dans le salon.</small></button>
+      <button type="button" class="mode" data-act="mode" data-m="spicy"><span>🌶️ Qui de nous +18</span><small>Mêmes manches, questions explicites. Dès 2 joueurs, majeurs et d’accord.</small></button>
+      <button type="button" class="mode" data-act="mode" data-m="dare"><span>💋 Action ou Vérité +18</span><small>Vérités, gages, révélations. Rien à deux sans un oui.</small></button>
+    </div>
+    <p class="hint" id="modehint-home">Tu pourras encore changer dans le salon, avant de lancer.</p>
+  </div>
   <div class="card">
     <h2>Ton prénom</h2>
     <input type="text" id="pname" placeholder="Prénom" maxlength="16" autocomplete="off">
@@ -160,7 +180,7 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
     <div id="plist" class="chips"></div>
     <p id="phint" class="hint"></p>
   </div>
-  <div class="card">
+  <div class="card" id="photobox">
     <h2>📸 Manche photo (facultatif)</h2>
     <label class="opt"><input type="checkbox" id="cons"><span><b>J’accepte</b> que des photos que je choisis soient montrées au groupe<small>Rien n’est partagé tout de suite.</small></span></label>
     <input type="file" id="files" accept="image/*" multiple disabled style="margin-top:8px;max-width:100%">
@@ -168,6 +188,15 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
     <p class="hint">Choisis jusqu’à 12 photos de ta galerie. Pendant ta manche, une photo tirée au hasard t’est montrée à toi seul(e) : tu la valides ou tu en demandes une autre avant que le groupe la voie. Les photos ne sont jamais enregistrées et disparaissent quand tu quittes la page.</p>
   </div>
   <div class="card" id="gen" hidden></div>
+  <div class="card" id="modecard">
+    <h2>Quel jeu ce soir ?</h2>
+    <div class="modes" id="modebtns">
+      <button type="button" class="mode on" data-act="mode" data-m="classic"><span>🎉 Qui de nous</span><small>Le jeu actuel.</small></button>
+      <button type="button" class="mode" data-act="mode" data-m="spicy"><span>🌶️ Qui de nous +18</span><small>Mêmes règles, tout est explicite.</small></button>
+      <button type="button" class="mode" data-act="mode" data-m="dare"><span>💋 Action ou Vérité +18</span><small>Vérités, gages, oui obligatoire.</small></button>
+    </div>
+    <p class="hint" id="modehint"></p>
+  </div>
   <div id="cfg" hidden>
     <div class="card">
       <h2>La partie</h2>
@@ -179,6 +208,7 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
           <button data-act="rp" aria-label="Plus de manches">+</button>
         </div>
       </div>
+      <div id="box-classic">
       <label class="opt"><input type="checkbox" data-type="poll"><span>⏱️ <b>Vote express</b><small>Une question en gros (« Qui est le plus beau ? »), 15 secondes pour voter : le plus voté gagne autant de points que de votes.</small></span></label>
       <label class="opt"><input type="checkbox" data-type="vote"><span>🗳️ <b>Vote écrit</b><small>« Qui est le plus… ? » Chacun écrit sa réponse, puis on devine qui a écrit quoi.</small></span></label>
       <label class="opt"><input type="checkbox" data-type="anecdote"><span>🕵️ <b>Anecdote mystère</b><small>Tout le monde écrit une anecdote ; elles sont lues une par une et on devine l’auteur.</small></span></label>
@@ -190,15 +220,57 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
       <label class="opt"><input type="checkbox" data-type="yesno"><span>🙋 <b>Oui ou non</b><small>Chacun répond en secret. Les réponses et les prénoms sont révélés à la fin.</small></span></label>
       <label class="opt"><input type="checkbox" data-type="confession"><span>🤫 <b>Tu as déjà… ?</b><small>Réponds oui/non ; si oui, raconte l’anecdote. Les réponses seront révélées ensemble.</small></span></label>
       <label class="opt"><input type="checkbox" data-type="photo"><span>📸 <b>Photo mystère</b><small>À qui est cette photo&nbsp;? Dispo dès qu’un joueur a donné son accord.</small></span></label>
+      </div>
+      <div id="box-spicy" hidden>
+        <p class="hint">Banque à part : aucune question soft. À deux, les manches « devine qui a écrit » sont ignorées s’il n’y a pas assez de monde, pour garder du rythme.</p>
+        <label class="opt"><input type="checkbox" data-stype="poll"><span>⏱️ <b>Vote express</b><small>Qui est le plus chaud, le plus doué, le plus susceptible d’envoyer un nude…</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="vote"><span>🗳️ <b>Vote écrit</b><small>Un prénom et pourquoi, version adulte, puis on devine l’auteur.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="prefer"><span>⚖️ <b>Tu préfères</b><small>Deux options. La minorité marque +2.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="never"><span>🙈 <b>Je n’ai jamais</b><small>Avouer rapporte des points. Seul aveu : +3.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="yesno"><span>🙋 <b>Oui ou non</b><small>Réponses secrètes, prénoms révélés ensemble.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="confession"><span>🤫 <b>Tu as déjà… ?</b><small>Si oui, tu racontes. Tout s’affiche à la fin.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="fantasy"><span>🌙 <b>Fantasme anonyme</b><small>Chacun écrit, on devine qui a osé.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="anecdote"><span>🕵️ <b>Anecdote vraie</b><small>Marche de la honte, mauvais prénom, lieu improbable.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="description"><span>🎭 <b>Qui est-ce ?</b><small>Décrire le désir de quelqu’un, sans son prénom.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="friend"><span>💛 <b>Tu le connais ?</b><small>Position, fantasme, red flag : la personne valide.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="punch"><span>😂 <b>Complète la phrase</b><small>Phrase crue sur un joueur. Il ou elle choisit la meilleure (+2).</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="defoule"><span>🔥 <b>Défoule-toi</b><small>Phrases anonymes, vote de la plus sale-drôle.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="roast"><span>🧨 <b>Roast coquin</b><small>Ça pique l’ego et le lit, pas le physique ni les origines.</small></span></label>
+        <label class="opt"><input type="checkbox" data-stype="photo"><span>📸 <b>Photo mystère</b><small>Seulement si quelqu’un a accepté d’en proposer.</small></span></label>
+      </div>
       <label class="opt"><input type="checkbox" id="keep"><span>🏆 <b>Garder les points entre les parties</b><small>Quand vous rejouez dans le même salon, les points s’additionnent : un classement général pour se battre sur plusieurs parties. Désactivé, chaque partie repart de zéro.</small></span></label>
-      <label class="opt"><input type="checkbox" id="spicy"><span>🌶️ <b>Mode piquant +18</b><small>Questions de soirée entre adultes : drague, flirt, sexe, jalousie… À activer entre amis consentants uniquement.</small></span></label>
+      <label class="opt" id="mildrow"><input type="checkbox" id="spicy"><span>🌶️ <b>Mode piquant +18</b><small>Questions de soirée entre adultes : drague, flirt, sexe, jalousie… À activer entre amis consentants uniquement.</small></span></label>
     </div>
-    <div class="card">
+    <div class="card" id="box-packs">
       <h2>📦 Packs d’ambiance</h2>
       <p class="hint" style="margin-top:0">Leurs questions passent en premier. Tu peux en cocher plusieurs.</p>
       <div id="packs"></div>
       <label class="opt"><input type="checkbox" id="packonly"><span>🎯 <b>Seulement les packs</b><small>Ne pioche que dans les packs cochés (et mes questions) quand il y en a assez.</small></span></label>
     </div>
+    <div class="card" id="box-packs18" hidden>
+      <h2>📦 Packs +18</h2>
+      <p class="hint" style="margin-top:0">Désir, lit, corps, ex, couple, sextos, soirée, curiosités. Leurs questions passent en premier.</p>
+      <div id="packs18"></div>
+      <label class="opt"><input type="checkbox" id="packonly18"><span>🎯 <b>Seulement les packs</b><small>Ne pioche que dans les packs cochés (et tes questions) quand il y en a assez.</small></span></label>
+    </div>
+    <div class="card" id="box-dare" hidden>
+      <h2>💋 Action ou Vérité</h2>
+      <p class="hint" style="margin-top:0">Le siège chaud choisit, sauf une manche sur trois (le groupe décide) et une sur quatre (tout le monde répond à la même vérité). +2 une vérité, +1 si elle est forcée, +3 un gage fait, +1 par 🔥 ou 😂.</p>
+      <div class="srow"><b>Intensité</b></div>
+      <div class="bubbles">
+        <button type="button" class="bubble" data-act="heat" data-h="1">😏 Chaud</button>
+        <button type="button" class="bubble on" data-act="heat" data-h="2">🔥 Très chaud</button>
+        <button type="button" class="bubble" data-act="heat" data-h="3">💦 Sans limite</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="dareduo" checked><span>👫 <b>Gages à deux</b><small>Murmure, danse, baiser. L’autre accepte ou refuse sur son écran.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="desir" checked><span>🔥 <b>Désir</b><small>Fantasmes et questions directes.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="corps" checked><span>💋 <b>Corps</b><small>Vêtements, regards, où ça s’embrasse.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="texto" checked><span>📱 <b>Sextos</b><small>Messages et nudes décrits, jamais imposés à l’écran.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="honte" checked><span>😬 <b>Honte</b><small>Râteaux, marches de la honte, bruits.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="jeu" checked><span>🎲 <b>Jeux de groupe</b><small>Mimes, compliments, votes.</small></span></label>
+      <label class="opt"><input type="checkbox" data-dcat="duo" checked><span>👫 <b>Famille « à deux »</b><small>Décoche pour ne piocher aucun gage qui nomme quelqu’un.</small></span></label>
+    </div>
+    <div id="box-extra">
     <div class="card">
       <details>
         <summary>💾 Mes questions sauvegardées</summary>
@@ -215,6 +287,7 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
         <textarea id="custom" rows="4" placeholder="Une question par ligne, par exemple : Qui est le plus susceptible de chanter faux au karaoké ?"></textarea>
         <p class="hint">Tes questions passent en premier pendant la partie.</p>
       </details>
+    </div>
     </div>
   </div>
   <p id="sum" class="hint" hidden></p>
@@ -248,6 +321,7 @@ html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *:
 
 <script src="/quidenous/data/questions.js"></script>
 <script src="/quidenous/data/packs.js"></script>
+<script src="/quidenous/data/spicy.js"></script>
 <script src="/shared/net.js"></script>
 <script src="/shared/profile.js"></script>
 <script src="/shared/gages.js"></script>
@@ -276,7 +350,11 @@ const META = {
   description:{ico:"🎭",name:"Qui est-ce ?",tc:"var(--teal)",how:"Tous (sauf la personne décrite) écrivent sa description, sans son prénom. Les textes sont lus un par un : devine qui a écrit chacun. +1 si tu trouves, +1 pour l’auteur par joueur trompé."},
   yesno:{ico:"🙋",name:"Oui ou non",tc:"var(--pink)",how:"Chacun répond en secret. À la révélation, le prénom de chaque joueur apparaît avec sa réponse."},
   confession:{ico:"🤫",name:"Tu as déjà… ?",tc:"var(--pink)",how:"Réponds Oui ou Non en secret. Si tu réponds Oui, écris ton anecdote ; tout sera révélé à la fin."},
-  photo:{ico:"📸",name:"Photo mystère",tc:"var(--violet)",how:"Une photo tirée au hasard dans la galerie d’un joueur, et validée par lui : à qui est cette photo ? (+1 par bonne réponse)."}
+  photo:{ico:"📸",name:"Photo mystère",tc:"var(--violet)",how:"Une photo tirée au hasard dans la galerie d’un joueur, et validée par lui : à qui est cette photo ? (+1 par bonne réponse)."},
+  prefer:{ico:"⚖️",name:"Tu préfères",tc:"var(--violet)",how:"Deux options. Chacun choisit en secret. La minorité marque +2. Égalité : +1 pour tout le monde."},
+  never:{ico:"🙈",name:"Je n’ai jamais",tc:"var(--pink)",how:"Si tu l’as déjà fait, tu l’avoues. +1, ou +3 si tu es le ou la seul(e)."},
+  fantasy:{ico:"🌙",name:"Fantasme anonyme",tc:"var(--violet)",how:"Tout le monde écrit un fantasme. On les lit un par un : devine l’auteur. +1 si tu trouves, +1 pour l’auteur par joueur trompé."},
+  tod:{ico:"💋",name:"Action ou Vérité",tc:"var(--pink)",how:"Vérité ou action. Un gage à deux attend un oui. Passer un gage déclenche une vérité."}
 };
 
 /* ---------- Utilitaires ---------- */
@@ -293,13 +371,13 @@ const L={name:"",photos:[],ok:false,used:[],cand:-1,candFor:-1,out:null,seen:-1,
   cfg:{rounds:CONFIG.NOMBRE_DE_MANCHES,types:{poll:true,punch:true,defoule:true,roast:true,vote:true,anecdote:true,description:true,friend:true,yesno:true,confession:true,photo:false},spicy:false,keep:false,custom:"",packs:{},packOnly:false,useMine:true}};
 const nm = id => (S.pl.find(p=>p.id===id)||{n:"?"}).n;
 const online = () => new Set([ME, ...(R?R.peers():[])]);
-const isW = t => ["vote","anecdote","description","friend"].includes(t);
+const isW = t => ["vote","anecdote","description","friend","fantasy"].includes(t);
 const isP = t => t==="punch"||t==="defoule"||t==="roast";
 const noSelf = () => ["description","friend","punch","roast"].includes(S.r.type) || (S.r.type==="defoule" && /\{nom\}/.test(String(S.r.text)));
 const writers = () => S.pl.filter(p=>!(noSelf()&&p.id===S.r.target)).map(p=>p.id);
 const wcount = () => { const on=online(), w=writers().filter(x=>on.has(x)); return w.filter(x=>S.answers&&S.answers[x]).length+"/"+w.length; };
 const eligIds = () => (S.r.type==="poll" ? S.pl : S.pl.filter(p=>p.id!==S.r.who)).map(p=>p.id);
-const cfgOut = () => ({rounds:L.cfg.rounds,types:L.cfg.types,spicy:L.cfg.spicy,keep:!!L.cfg.keep,packs:Object.keys(L.cfg.packs||{}).filter(k=>L.cfg.packs[k]&&PACKS[k]),packOnly:!!L.cfg.packOnly});
+const cfgOut = () => { ensureCfg(); return {rounds:L.cfg.rounds,types:L.cfg.types,typesSpicy:L.cfg.typesSpicy,spicy:L.cfg.spicy,keep:!!L.cfg.keep,packs:Object.keys(L.cfg.packs||{}).filter(k=>L.cfg.packs[k]&&PACKS[k]),packsSpicy:Object.keys(L.cfg.packsSpicy||{}).filter(k=>L.cfg.packsSpicy[k]&&typeof PACKS_18!=="undefined"&&PACKS_18[k]),packOnly:!!L.cfg.packOnly,mode:L.cfg.mode||"classic",heat:+L.cfg.heat||2,dareDuo:L.cfg.dareDuo!==false,dareCats:Object.assign({},L.cfg.dareCats)}; };
 const msg = t => { $("#hmsg").textContent = t; };
 
 /* ---------- Réseau ---------- */
@@ -344,11 +422,15 @@ function send(d){
   d.p = ME;
   if(isHost) return hostAct(d);
   if((d.k==="vote"||d.k==="dvote") && S) S.vt[ME]=d.c;
+  if(d.k==="tod" && S && S.r && S.r.type==="tod"){
+    if(S.st==="react" || (S.st==="choose" && S.r.pick==="group")) S.vt[ME]=d.c;
+    if(S.st==="do" && d.text && (S.r.all || S.r.who===ME)){ S.answers=S.answers||{}; S.answers[ME]=d.text; }
+  }
   if(d.k==="rate" && S){ S.rt=S.rt||{}; S.rt[d.c]=d.v; }
   if(d.k==="guess" && S){ S.gs=S.gs||{}; S.gs[d.c]=d.v; }
   if(d.k==="answer" && S && (isW(S.r&&S.r.type)||isP(S.r&&S.r.type))){ S.answers=S.answers||{}; S.answers[ME]=d.text; }
   if(R) R.emit("act",d,"host").catch(()=>{});
-  if(d.k==="vote"||d.k==="dvote"||d.k==="rate"||d.k==="guess") render();
+  if(d.k==="vote"||d.k==="dvote"||d.k==="rate"||d.k==="guess"||d.k==="tod") render();
 }
 function bind(){
   R.on("st", d => { if(isHost||!d||typeof d.h!=="string"||!Array.isArray(d.pl)) return; S=d; lastSt=Date.now(); render(); });
@@ -416,11 +498,17 @@ function hostAct(d){
       } else if(r.type==="poll"||r.type==="photo"){
         if(!ask||!eligIds().includes(d.p)||!valid(d.c)) return;
         S.vt[d.p]=d.c;
-      } else {
-        if(!ask||!eligIds().includes(d.p)) return;
-        if(!["yes","no"].includes(d.c)) return;
+      } else if(r.type==="prefer"){
+        if(!ask||!eligIds().includes(d.p)||!["a","b"].includes(d.c)) return;
+        S.vt[d.p]=d.c;
+      } else if(r.type==="never"||r.type==="yesno"||r.type==="confession"){
+        if(!ask||!eligIds().includes(d.p)||!["yes","no"].includes(d.c)) return;
         S.vt[d.p]=d.c; if(r.type==="confession"&&d.c==="no"&&S.answers) delete S.answers[d.p];
       }
+    }
+    else if(d.k==="tod"){
+      if(S.ph!=="play"||!r||r.type!=="tod") return;
+      hostTod(d);
     }
     else if(d.k==="answer"){
       if(S.ph!=="play"||!r) return;
@@ -461,6 +549,12 @@ function hostAct(d){
 function auto(){
   if(S.ph!=="play"||!S.r) return;
   const on=online();
+  if(S.r.type==="tod"){ autoTod(); return; }
+  if((S.r.type==="prefer"||S.r.type==="never") && S.st==="ask"){
+    const e=eligIds().filter(x=>on.has(x));
+    if(e.length && e.every(x=>S.vt[x]!==undefined)) reveal();
+    return;
+  }
   if(S.r.type==="roast"){
     if(S.st==="write"){ const w=writers().filter(x=>on.has(x)); if(w.length&&w.every(x=>S.answers&&S.answers[x])) startPick(); }
     else if(S.st==="pick"){
@@ -499,6 +593,13 @@ function reveal(){
     const m=Math.max(0,...Object.values(t)); if(m) for(const c in t) if(t[c]===m) add(c,m);
   } else if(r.type==="photo"&&r.key){
     for(const p in v) if(v[p]===r.key) add(p,1);
+  } else if(r.type==="prefer"){
+    let a=0,b=0; Object.values(v).forEach(c=>{ if(c==="a") a++; else if(c==="b") b++; });
+    if(a===b){ for(const p in v) if(v[p]==="a"||v[p]==="b") add(p,1); }
+    else { const m=a<b?"a":"b"; for(const p in v) if(v[p]===m) add(p,2); }
+  } else if(r.type==="never"){
+    const yes=Object.keys(v).filter(p=>v[p]==="yes");
+    yes.forEach(p=>add(p, yes.length===1?3:1));
   }
 }
 function startPick(){
@@ -563,9 +664,11 @@ function renderMine(){
   el.innerHTML=a.length?a.map((x,i)=>`<div class="prow"><span><small class="mut">${esc(MINE_TYPES[x.t].split(" ")[0])}</small> ${esc(x.q)}</span><button class="link" data-act="rmmine" data-i="${i}" aria-label="Supprimer">🗑</button></div>`).join(""):`<p class="hint">Aucune question sauvegardée pour l’instant.</p>`;
   const u=$("#usemine"); if(u) u.checked=L.cfg.useMine!==false;
 }
-const packFirst=(type)=>{ const out=[]; const P=L.cfg.packs||{}; for(const k in P) if(P[k]&&PACKS[k]&&PACKS[k][type]) out.push(...PACKS[k][type]);
+const packFirst=(type)=>{ const spicyMode=L.cfg.mode==="spicy"&&typeof PACKS_18!=="undefined";
+  const cat=spicyMode?PACKS_18:PACKS; const P=spicyMode?(L.cfg.packsSpicy||{}):(L.cfg.packs||{});
+  const out=[]; for(const k in P) if(P[k]&&cat[k]&&cat[k][type]) out.push(...cat[k][type]);
   if(L.cfg.useMine!==false) out.push(...loadMine().filter(x=>x.t===type).map(x=>x.q)); return out; };
-function buildDeck(){
+function buildClassic(){
   const ids=S.pl.map(p=>p.id), own=S.pl.filter(p=>p.ok&&p.np).map(p=>p.id);
   const {rounds,spicy,types:ty,custom:cu}=L.cfg;
   const types=Object.keys(ty).filter(t=>ty[t]&&(t!=="photo"||own.length));
@@ -594,25 +697,403 @@ function buildDeck(){
   }
   return deck;
 }
+function buildDeck(){
+  ensureCfg();
+  if(L.cfg.mode==="dare") return buildDare();
+  if(L.cfg.mode==="spicy") return buildSpicy();
+  return buildClassic();
+}
 function next(){
   S.i++;
   if(S.i>=S.N) {
     if(S.ph!=="end"){ S.tot=S.tot||{}; S.pl.forEach(p=>{ S.tot[p.id]=(S.tot[p.id]||0)+(S.sc[p.id]||0); }); S.gn=(S.gn||0)+1; S.sid=S.sid||Math.random().toString(36).slice(2,10); Party.report(R,"qdn",S.sid,S.pl.map(p=>({id:p.id,n:p.n,s:S.sc[p.id]||0}))); }
     S.ph="end";
   }
-  else { S.ph="play"; S.r=DECK[S.i]; S.st=S.r.type==="photo"?"prep":(isW(S.r.type)||isP(S.r.type))?"write":"ask"; S.vt={}; S.answers={}; S.order=[]; S.gi=0; S.sub="g"; S.jv=null; S.pf=null; S.tl={}; S.pw=[]; S.rt={}; S.gs={}; S.end=S.r.type==="poll"?Date.now()+15000:0; L.draft=""; }
+  else { S.ph="play"; S.r=DECK[S.i]; S.st=S.r.type==="photo"?"prep":S.r.type==="tod"?"choose":(isW(S.r.type)||isP(S.r.type))?"write":"ask"; S.vt={}; S.answers={}; S.order=[]; S.gi=0; S.sub="g"; S.jv=null; S.pf=null; S.tl={}; S.pw=[]; S.rt={}; S.gs={}; S.end=S.r.type==="poll"?Date.now()+15000:0; L.draft=""; if(S.r.type==="tod"&&S.r.pick==="all") armAll(); }
   bc(); render();
 }
 function startGame(){
   DECK=buildDeck();
-  if(!DECK.length){ L.note="Impossible de créer la partie : sélectionne au moins un type de manche."; render(); return; }
+  if(!DECK.length){ L.note=(L.cfg.mode==="spicy"&&typeof SPICY_VOTE==="undefined")?"Ajoute le fichier data/spicy.js à côté de questions.js.":"Impossible de créer la partie : sélectionne au moins un type de manche."; render(); return; }
   S.N=DECK.length; S.i=-1; S.sc={}; if(!L.cfg.keep){ S.tot={}; S.gn=0; } else { S.tot=S.tot||{}; S.gn=S.gn||0; } next();
 }
 function problem(){
-  const n=CONFIG.JOUEURS_MIN-S.pl.length;
-  if(n>0) return `Il faut encore ${n} joueur${n>1?"s":""} dans le salon (minimum ${CONFIG.JOUEURS_MIN}).`;
+  ensureCfg();
+  const mode=L.cfg.mode||"classic";
+  if((mode==="spicy"||mode==="dare") && typeof SPICY_VOTE==="undefined") return "Il manque le fichier data/spicy.js à côté de questions.js.";
+  const need=mode==="classic"?CONFIG.JOUEURS_MIN:2;
+  const n=need-S.pl.length;
+  if(n>0) return `Il faut encore ${n} joueur${n>1?"s":""} (minimum ${need}).`;
+  if(mode==="dare"){
+    if(!Object.values(L.cfg.dareCats||{}).some(Boolean)) return "Coche au moins une famille de gages.";
+    return "";
+  }
+  if(mode==="spicy"){
+    const on=Object.keys(L.cfg.typesSpicy||{}).filter(t=>L.cfg.typesSpicy[t]);
+    if(!on.length) return "Choisis au moins un type d’épreuve.";
+    if(S.pl.length<3 && !on.some(t=>["poll","friend","punch","yesno","confession","prefer","never","photo"].includes(t))) return "À deux, coche un type qui marche en duo : tu préfères, je n’ai jamais, confession, amitié…";
+    return "";
+  }
   if(!Object.values(L.cfg.types).some(Boolean)) return "Choisis au moins un type d’épreuve.";
   return "";
+}
+
+function ensureCfg(){
+  const c=L.cfg;
+  if(!c.mode){
+    let m="classic";
+    try{ const s=localStorage.getItem("qdn:prefmode"); if(["classic","spicy","dare"].includes(s)) m=s; }catch(e){}
+    c.mode=m;
+  }
+  if(!c.typesSpicy) c.typesSpicy={poll:true,vote:true,anecdote:true,fantasy:true,description:true,friend:true,punch:true,defoule:true,roast:true,yesno:true,confession:true,prefer:true,never:true,photo:false};
+  if(!c.packsSpicy||Array.isArray(c.packsSpicy)){
+    const o={};
+    if(Array.isArray(c.packsSpicy)) c.packsSpicy.forEach(k=>{ o[k]=true; });
+    c.packsSpicy=o;
+  }
+  if(!c.heat) c.heat=2;
+  if(typeof c.dareDuo!=="boolean") c.dareDuo=true;
+  if(!c.dareCats) c.dareCats={texto:true,corps:true,duo:true,jeu:true,honte:true,desir:true};
+}
+function roastLab(){
+  return (S&&S.cfg&&S.cfg.mode==="spicy")
+    ? [null,"😐 Tiède","🔥 Ça pique","💦 Trop réel"]
+    : [null,"😐 Bof","😬 Aïe","😈 Ah le bâtard !"];
+}
+function metaOf(t){
+  const m=META[t]||{ico:"🌶️",name:t,tc:"var(--pink)",how:""};
+  if(S&&S.cfg&&S.cfg.mode==="spicy"&&typeof SPICY_HOW!=="undefined"&&SPICY_HOW[t]) return Object.assign({},m,{how:SPICY_HOW[t]});
+  return m;
+}
+function splitPrefer(s){
+  const p=String(s||"").split("|");
+  if(p.length>=3) return {q:p[0],a:p[1],b:p[2]};
+  if(p.length===2) return {q:"Tu préfères…",a:p[0],b:p[1]};
+  return {q:"Tu préfères…",a:String(s||"Oui"),b:"Non"};
+}
+function fillNom(t,who,part){
+  return String(t||"").replace(/\{nom\}/g, who?nm(who):"quelqu’un").replace(/\{part\}/g, part?nm(part):"quelqu’un");
+}
+function paintModes(){
+  ensureCfg();
+  const cur=(S&&!isHost&&S.cfg&&S.cfg.mode)?S.cfg.mode:L.cfg.mode;
+  document.querySelectorAll("#homemodes .mode, #modebtns .mode").forEach(btn=>{
+    btn.classList.toggle("on", btn.dataset.m===cur);
+  });
+  document.querySelectorAll("#modebtns .mode").forEach(btn=>{ btn.disabled=!(S&&isHost); });
+  const text = cur==="dare"
+    ? "18+ seulement. On peut passer. Aucun contact sans le oui de l’autre, sur son téléphone."
+    : cur==="spicy"
+    ? "18+ seulement. Mêmes règles, questions explicites. À deux : tu préfères, je n’ai jamais, confessions, amitié, vote express."
+    : "Le jeu que tu connais. Le curseur piquant ajoute des questions plus chaudes sans passer en version +18.";
+  const hint=$("#modehint"); if(hint) hint.textContent=text;
+  const hh=$("#modehint-home"); if(hh) hh.textContent=cur==="classic"?"Tu pourras encore changer dans le salon, avant de lancer.":text;
+}
+function applyModeBoxes(){
+  ensureCfg();
+  const mode=(isHost?L.cfg.mode:(S&&S.cfg&&S.cfg.mode))||"classic";
+  const c=isHost?L.cfg:((S&&S.cfg)||{});
+  const show=(id,on)=>{ const el=$(id); if(el) el.hidden=!on; };
+  show("#box-classic", mode==="classic");
+  show("#box-spicy", mode==="spicy");
+  show("#box-packs", mode==="classic");
+  show("#box-packs18", mode==="spicy");
+  show("#box-dare", mode==="dare");
+  show("#box-extra", mode!=="dare");
+  show("#photobox", mode!=="dare");
+  show("#mildrow", mode==="classic");
+  if(isHost){
+    document.querySelectorAll("[data-stype]").forEach(x=>{
+      x.checked=!!(c.typesSpicy&&c.typesSpicy[x.dataset.stype]);
+      if(x.dataset.stype==="photo") x.disabled=!S.pl.some(p=>p.ok&&p.np);
+    });
+    document.querySelectorAll("[data-dcat]").forEach(x=>{ x.checked=!(c.dareCats&&c.dareCats[x.dataset.dcat]===false); });
+    const dd=$("#dareduo"); if(dd) dd.checked=c.dareDuo!==false;
+    const p18=$("#packonly18"); if(p18) p18.checked=!!c.packOnly;
+    document.querySelectorAll('[data-act="heat"]').forEach(x=>x.classList.toggle("on", String(x.dataset.h)===String(c.heat||2)));
+    const pk=$("#packs18");
+    if(pk && !pk.childElementCount && typeof PACKS_18!=="undefined"){
+      pk.innerHTML=Object.keys(PACKS_18).map(k=>`<label class="opt"><input type="checkbox" data-spack="${esc(k)}"><span>${PACKS_18[k].ico} <b>${esc(PACKS_18[k].name)}</b><small>${esc(PACKS_18[k].desc)}</small></span></label>`).join("");
+    }
+    document.querySelectorAll("[data-spack]").forEach(x=>{
+      const P=c.packsSpicy;
+      x.checked=!!(P&&(Array.isArray(P)?P.includes(x.dataset.spack):P[x.dataset.spack]));
+    });
+    const cu=$("#custom");
+    if(cu && document.activeElement!==cu) cu.placeholder = mode==="spicy"
+      ? "Une question par ligne, par exemple : Qui est le plus bruyant au lit ?"
+      : "Une question par ligne, par exemple : Qui est le plus susceptible de chanter faux au karaoké ?";
+    const stBtn=$("#start");
+    if(stBtn) stBtn.textContent = mode==="dare"?"Lancer Action ou Vérité 💋":mode==="spicy"?"Lancer la version +18 🌶️":"Lancer la partie 🚀";
+  }
+  paintModes();
+}
+function darePool(kind, soloOnly){
+  ensureCfg();
+  const src = kind==="truth" ? (typeof DARE_TRUTH!=="undefined"?DARE_TRUTH:[]) : (typeof DARE_DARE!=="undefined"?DARE_DARE:[]);
+  const lv=+L.cfg.heat||2;
+  const cats=L.cfg.dareCats||{};
+  return src.filter(card=>{
+    if(!card||!card.t) return false;
+    if((card.lv||1)>lv) return false;
+    if(card.duo && (soloOnly || L.cfg.dareDuo===false)) return false;
+    if(card.cat && cats[card.cat]===false) return false;
+    return true;
+  });
+}
+function armTod(kind, soloOnly, forced){
+  const pool=darePool(kind, !!soloOnly);
+  const card=pool.length?pick(pool):(kind==="truth"
+    ? {t:"Raconte ta dernière fois sans couper les détails qui te font rougir.", duo:false}
+    : {t:"Tiens ton regard de chambre à quelqu’un de volontaire, dix secondes.", duo:false});
+  const r=S.r;
+  r.kind=kind;
+  r.text=card.t;
+  r.duo=!!card.duo && !soloOnly && L.cfg.dareDuo!==false;
+  r.forced=!!forced;
+  r.done=false;
+  r.all=false;
+  if(r.duo){
+    const others=S.pl.filter(p=>p.id!==r.who).map(p=>p.id);
+    r.partner=others.length?pick(others):null;
+    S.st=r.partner?"consent":"do";
+    if(!r.partner) r.duo=false;
+  } else {
+    r.partner=null;
+    S.st="do";
+  }
+  S.answers={}; S.vt={};
+}
+function armAll(){
+  const pool=darePool("truth", true);
+  const card=pool.length?pick(pool):{t:"Quel est ton fantasme le plus précis, là, maintenant ?"};
+  S.r.kind="truth"; S.r.text=card.t; S.r.duo=false; S.r.partner=null; S.r.who=null;
+  S.r.all=true; S.r.forced=false; S.r.done=false; S.st="do"; S.answers={}; S.vt={};
+}
+function hostTod(d){
+  const r=S.r, c=d.c;
+  const cleanText=s=>String(s||"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,500);
+  if(r.all && S.st==="do"){
+    const answer=cleanText(d.text);
+    if(!answer||S.answers[d.p]) return;
+    S.answers[d.p]=answer;
+    return;
+  }
+  if(S.st==="choose" && r.pick==="self" && d.p===r.who && (c==="truth"||c==="dare")){ armTod(c,false,false); return; }
+  if(S.st==="choose" && r.pick==="group" && d.p!==r.who && (c==="truth"||c==="dare")){ S.vt[d.p]=c; return; }
+  if(S.st==="consent" && d.p===r.partner && (c==="yes"||c==="no")){
+    if(c==="yes"){ S.st="do"; return; }
+    r.swapped=nm(r.partner)+" a dit non. Gage solo à la place.";
+    r.partner=null; r.duo=false;
+    armTod("dare", true, false);
+    return;
+  }
+  if(S.st==="do" && d.p===r.who){
+    if(r.kind==="truth" || c==="truth"){
+      const answer=cleanText(d.text);
+      if(!answer) return;
+      S.answers[d.p]=answer; S.vt={}; S.st="react";
+      return;
+    }
+    if(c==="pass"){
+      r.passed=true;
+      r.swapped=(r.swapped?r.swapped+" ":"")+"Gage passé : vérité obligatoire.";
+      armTod("truth", true, true);
+      return;
+    }
+    if(c==="did"){
+      S.answers[d.p]=cleanText(d.text)||"C’est fait.";
+      r.done=true; S.vt={}; S.st="react";
+    }
+  } else if(S.st==="react" && d.p!==r.who && ["fire","lol","soft","nope"].includes(c)) S.vt[d.p]=c;
+}
+function autoTod(){
+  const on=online(), r=S.r;
+  if(r.all && S.st==="do"){
+    const e=S.pl.map(p=>p.id).filter(id=>on.has(id));
+    if(e.length && e.every(id=>String((S.answers||{})[id]||"").trim())) revealAll();
+    return;
+  }
+  if(S.st==="choose" && r.pick==="group"){
+    const voters=S.pl.map(p=>p.id).filter(id=>id!==r.who && on.has(id));
+    if(voters.length && voters.every(id=>S.vt[id])){
+      let dareN=0, truthN=0;
+      voters.forEach(id=>{ if(S.vt[id]==="dare") dareN++; else truthN++; });
+      armTod(dareN>truthN?"dare":"truth", false, false);
+    }
+    return;
+  }
+  if(S.st==="react"){
+    const voters=S.pl.map(p=>p.id).filter(id=>id!==r.who && on.has(id));
+    if(voters.length && voters.every(id=>S.vt[id])) revealTod();
+  }
+}
+function revealTod(){
+  const r=S.r; let pts=0;
+  if(r.kind==="truth" && String((S.answers||{})[r.who]||"").trim()) pts += r.passed?1:2;
+  if(r.kind==="dare" && r.done) pts += 3;
+  Object.values(S.vt||{}).forEach(c=>{ if(c==="fire"||c==="lol") pts++; });
+  if(r.who && pts) S.sc[r.who]=(S.sc[r.who]||0)+pts;
+  r.pts=pts; S.st="res";
+}
+function revealAll(){
+  S.pl.forEach(p=>{ if(String((S.answers||{})[p.id]||"").trim()) S.sc[p.id]=(S.sc[p.id]||0)+1; });
+  S.st="res";
+}
+function buildSpicy(){
+  if(typeof SPICY_VOTE==="undefined") return [];
+  const ids=S.pl.map(p=>p.id), own=S.pl.filter(p=>p.ok&&p.np).map(p=>p.id);
+  const ty=L.cfg.typesSpicy||{};
+  let types=Object.keys(ty).filter(t=>ty[t]&&(t!=="photo"||own.length)&&META[t]);
+  if(S.pl.length<3) types=types.filter(t=>!["vote","anecdote","description","fantasy","roast","defoule"].includes(t));
+  if(!types.length) return [];
+  const custom=String(L.cfg.custom||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  const only=!!L.cfg.packOnly;
+  const mk=(type,first,rest,key)=>{ const f=[...first,...packFirst(type)]; return makeDraw(f,(only&&f.length>=3)?[]:rest,key); };
+  const dv=mk("vote",custom,SPICY_VOTE,"qx18-vote"), da=mk("anec",[],SPICY_ANEC,"qx18-anec");
+  const dd=makeDraw([],SPICY_DEFIS,"qx18-defi"), dp=makeDraw([],ids), dh=makeDraw([],own.length?own:ids);
+  const dy=mk("yesno",[],SPICY_YESNO,"qx18-yesno"), dc=mk("conf",[],SPICY_CONF,"qx18-conf");
+  const df=mk("friend",[],SPICY_FRIEND,"qx18-friend"), dpu=mk("punch",[],SPICY_PUNCH,"qx18-punch");
+  const dfo=mk("defoule",[],SPICY_DEFOULE,"qx18-defoule"), dro=mk("roast",[],SPICY_ROAST,"qx18-roast");
+  const dpr=mk("prefer",[],SPICY_PREFER,"qx18-prefer"), dnv=mk("never",[],SPICY_NEVER,"qx18-never");
+  const dfa=mk("fantasy",[],SPICY_FANTASY,"qx18-fantasy");
+  const deck=[]; let last;
+  for(let k=0;k<L.cfg.rounds;k++){
+    const opts=types.filter(t=>t!==last), t=pick(opts.length?opts:types); last=t;
+    if(t==="vote"||t==="poll") deck.push({type:t,text:dv()});
+    else if(t==="yesno") deck.push({type:t,text:dy()});
+    else if(t==="confession") deck.push({type:t,text:dc()});
+    else if(t==="friend") deck.push({type:t,target:dp(),text:df()});
+    else if(t==="punch") deck.push({type:t,target:dp(),text:dpu()});
+    else if(t==="roast"||t==="defoule"){ const raw=String((t==="roast"?dro:dfo)()||"|"); const i=raw.indexOf("|"); deck.push({type:t,target:dp(),theme:raw.slice(0,i),text:raw.slice(i+1)}); }
+    else if(t==="anecdote") deck.push({type:t,text:da()});
+    else if(t==="fantasy") deck.push({type:t,text:dfa()});
+    else if(t==="prefer") deck.push({type:t,text:dpr()});
+    else if(t==="never") deck.push({type:t,text:dnv()});
+    else if(t==="photo"){ const who=dh(); deck.push({type:t,who,key:who}); }
+    else deck.push({type:t,target:dp(),rule:dd()});
+  }
+  return deck;
+}
+function buildDare(){
+  const ids=S.pl.map(p=>p.id);
+  if(ids.length<2) return [];
+  const deck=[]; let lastWho=null;
+  for(let k=0;k<L.cfg.rounds;k++){
+    if(k%4===3){ deck.push({type:"tod", pick:"all", who:null}); continue; }
+    const pool=ids.filter(id=>id!==lastWho);
+    const who=pick(pool.length?pool:ids); lastWho=who;
+    deck.push({type:"tod", who, pick: k%3===2 ? "group" : "self"});
+  }
+  return deck;
+}
+function gameAB(){
+  const r=S.r, M=metaOf(r.type), n=S.N, last=S.i===n-1, ask=S.st==="ask", res=S.st==="res";
+  const fresh=L.seen!==S.i; L.seen=S.i;
+  const pref=r.type==="prefer"?splitPrefer(r.text):null;
+  let b=r.type==="prefer"
+    ? `<p class="big">${esc(pref.q)}</p>`
+    : `<p class="who">Je n’ai jamais…</p><p class="big">${esc(r.text)}</p>`;
+  b+=`<p class="how">${esc(M.how)}</p>`;
+  let a="";
+  if(ask){
+    if(r.type==="prefer"){
+      a=`<h2>Tu choisis</h2><div class="ab"><button class="pick${S.vt[ME]==="a"?" on":""}" data-act="vote" data-c="a">${esc(pref.a)}</button><button class="pick${S.vt[ME]==="b"?" on":""}" data-act="vote" data-c="b">${esc(pref.b)}</button></div>`;
+    } else {
+      a=`<h2>Et toi ?</h2><div class="picks"><button class="pick${S.vt[ME]==="yes"?" on":""}" data-act="vote" data-c="yes">😈 Je l’ai fait</button><button class="pick${S.vt[ME]==="no"?" on":""}" data-act="vote" data-c="no">😇 Jamais</button></div>`;
+    }
+    const on=online(), ee=eligIds().filter(x=>on.has(x));
+    a+=`<p class="hint">Réponses : ${ee.filter(x=>S.vt[x]!==undefined).length}/${ee.length}</p>`;
+  } else if(res){
+    if(r.type==="prefer"){
+      const A=S.pl.filter(p=>S.vt[p.id]==="a"), B=S.pl.filter(p=>S.vt[p.id]==="b");
+      const minor=A.length===B.length?null:(A.length<B.length?"a":"b");
+      a=`<h2>Révélation</h2><div class="ab"><div class="pk static${minor==="a"?" win":""}"><b>${esc(pref.a)}</b><small>${A.map(p=>esc(p.n)).join(", ")||"—"} · ${A.length}</small></div><div class="pk static${minor==="b"?" win":""}"><b>${esc(pref.b)}</b><small>${B.map(p=>esc(p.n)).join(", ")||"—"} · ${B.length}</small></div></div><p class="hint">${minor?"La minorité gagne +2.":"Égalité : +1 pour tout le monde."}</p>`;
+    } else {
+      const yes=S.pl.filter(p=>S.vt[p.id]==="yes");
+      a=`<h2>Les aveux</h2>`+S.pl.map(p=>`<div class="prow"><span>${esc(p.n)}</span><b>${S.vt[p.id]==="yes"?"😈 Je l’ai fait":S.vt[p.id]==="no"?"😇 Jamais":"—"}</b></div>`).join("")
+        +`<p class="hint">${yes.length===1?"Une seule personne : +3.":yes.length?`Chaque aveu : +1 (${yes.length}).`:"Personne n’a avoué."}</p>`;
+    }
+    a=`<div class="card">${a}</div>`;
+  }
+  const nav=!isHost?(res?`<p class="hint">L’hôte lance la manche suivante.</p>`:"")
+    : res?`<div class="nav"><button class="btn primary" data-act="next">${last?"Terminer la partie 🏁":"Manche suivante"}</button></div>`
+    : `<div class="nav"><button class="btn primary" data-act="reveal">Révéler maintenant</button></div><button class="link" data-act="skip">Passer cette manche</button>`;
+  $("#game").innerHTML=`<div class="top"><span>Manche ${S.i+1} sur ${n}</span><span>${M.ico} ${M.name}</span></div>
+    <div class="prog"><i style="width:${(S.i+1)/n*100}%"></i></div>
+    <article class="rcard${fresh?" fresh":""}" style="--tc:${M.tc}"><span class="badge">${M.ico} ${M.name}</span>${b}</article>
+    ${ask?`<div class="card">${a}</div>`:a}${scoreCard()}${nav}
+    <button class="link" data-act="leave">Quitter le salon</button>`;
+  if(fresh) window.scrollTo(0,0);
+}
+function gameTod(){
+  const r=S.r, M=metaOf("tod"), n=S.N, last=S.i===n-1;
+  const sig=[S.i,S.st,r.kind||"",r.text||"",r.partner||""].join("|");
+  const fresh=L.todSig!==sig;
+  if(fresh){ L.draft=""; L.todSig=sig; L.seen=S.i; }
+  const who=r.who, me=!!(who&&ME===who), part=r.partner;
+  const sentence=esc(fillNom(r.text, who, part));
+  let card="", below="", nav="";
+  const hostSkip=isHost?`<button class="link" data-act="skip">Passer cette manche</button>`:"";
+  if(r.all){
+    card=`<p class="who">Tout le monde répond. Les textes s’affichent ensemble.</p><p class="big">${sentence}</p><p class="how">+1 par réponse envoyée. Pas de faux-semblant.</p>`;
+    if(S.st==="res"){
+      below=`<div class="card"><h2>Révélation</h2>`+S.pl.map(p=>`<div class="pk static"><b>${esc(p.n)}</b><small>${esc((S.answers||{})[p.id]||"— pas de réponse")}</small></div>`).join("")+`</div>`;
+      nav=isHost?`<div class="nav"><button class="btn primary" data-act="next">${last?"Terminer la partie 🏁":"Manche suivante"}</button></div>`:`<p class="hint">L’hôte lance la suite.</p>`;
+    } else if(S.answers&&S.answers[ME]){
+      below=`<div class="card center"><p class="hint">✅ Envoyé. On attend les autres.</p></div>`;
+    } else {
+      below=`<div class="card"><h2>Ta vérité</h2><textarea id="writtenAnswer" rows="4" maxlength="500" placeholder="Assume…">${esc(L.draft)}</textarea><button class="btn primary big" data-act="tod" data-c="truth" data-need="text">Envoyer</button></div>`;
+    }
+    if(S.st!=="res"){
+      const on=online(), e=S.pl.map(p=>p.id).filter(id=>on.has(id));
+      below+=`<p class="hint center">Réponses : ${e.filter(id=>S.answers&&S.answers[id]).length}/${e.length}</p>`;
+      if(isHost) nav=`<div class="nav"><button class="btn primary" data-act="reveal"${Object.keys(S.answers||{}).length?"":" disabled"}>Révéler maintenant</button></div>`+hostSkip;
+    }
+  } else if(S.st==="choose" && r.pick==="group"){
+    card=`<p class="who">Le groupe décide pour <b>${esc(nm(who))}</b></p><p class="big">Vérité ou action ?</p><p class="how">${esc(M.how)}</p>`;
+    below=me?`<div class="card center"><p class="hint">Tu attends. Les autres choisissent pour toi.</p></div>`
+      :`<div class="card"><h2>Tu votes pour ${esc(nm(who))}</h2><div class="picks"><button class="pick${S.vt[ME]==="truth"?" on":""}" data-act="tod" data-c="truth">🤫 Vérité</button><button class="pick${S.vt[ME]==="dare"?" on":""}" data-act="tod" data-c="dare">💋 Action</button></div></div>`;
+    const on=online(), voters=S.pl.filter(p=>p.id!==who&&on.has(p.id));
+    below+=`<p class="hint center">Votes : ${voters.filter(p=>S.vt[p.id]).length}/${voters.length}</p>`;
+    nav=hostSkip;
+  } else if(S.st==="choose"){
+    card=`<p class="who">Siège chaud : <b>${esc(nm(who))}</b></p><p class="big">${me?"À toi de choisir.":esc(nm(who))+" choisit…"}</p><p class="how">${esc(M.how)}</p>`;
+    below=me?`<div class="card"><div class="picks"><button class="pick" data-act="tod" data-c="truth">🤫 Vérité</button><button class="pick" data-act="tod" data-c="dare">💋 Action</button></div></div>`
+      :`<div class="card center"><p class="hint">${esc(nm(who))} choisit entre vérité et action…</p></div>`;
+    nav=hostSkip;
+  } else if(S.st==="consent"){
+    card=`<p class="who">Gage à deux · ${esc(nm(who))} et <b>${esc(nm(part))}</b></p><p class="big">${sentence}</p><p class="how">Un non pioche un gage solo. Pas de négociation.</p>`;
+    below=ME===part?`<div class="card"><h2>${esc(nm(who))} te propose ça</h2><div class="picks"><button class="pick" data-act="tod" data-c="yes">✅ J’accepte</button><button class="pick" data-act="tod" data-c="no">🚫 Non</button></div></div>`
+      :`<div class="card center"><p class="hint">On attend le oui ou le non de ${esc(nm(part))}.</p></div>`;
+    nav=hostSkip;
+  } else if(S.st==="do"){
+    card=`<p class="who">${r.kind==="dare"?"💋 Action":"🤫 Vérité"}${r.forced?" · obligatoire":""} · <b>${esc(nm(who))}</b></p><p class="big">${sentence}</p>`+(r.swapped?`<p class="how">${esc(r.swapped)}</p>`:"");
+    if(!me) below=`<div class="card center"><p class="hint">${esc(nm(who))} ${r.kind==="dare"?"fait le gage, ou passe.":"écrit sa vérité."}</p></div>`;
+    else if(r.kind==="dare") below=`<div class="card"><h2>Tu le fais ?</h2><textarea id="writtenAnswer" rows="2" maxlength="300" placeholder="Optionnel : une phrase de preuve, ou comment ça s’est passé">${esc(L.draft)}</textarea><div class="nav"><button class="btn primary" data-act="tod" data-c="did">✅ C’est fait</button><button class="btn" data-act="tod" data-c="pass">Je passe</button></div><p class="hint">Passer remplace le gage par une vérité (+1 au lieu de +3).</p></div>`;
+    else below=`<div class="card"><h2>Ta vérité</h2><textarea id="writtenAnswer" rows="4" maxlength="500" placeholder="Honnête, précis, assumé.">${esc(L.draft)}</textarea><button class="btn primary big" data-act="tod" data-c="truth" data-need="text">Envoyer ma vérité</button></div>`;
+    nav=hostSkip;
+  } else if(S.st==="react"){
+    card=`<p class="who">${r.kind==="dare"?"💋 Gage de":"🤫 Vérité de"} <b>${esc(nm(who))}</b></p><p class="big">${sentence}</p><div class="txt">${esc((S.answers||{})[who]||"")}</div>`;
+    below=me?`<div class="card center"><p class="hint">Les autres réagissent. 🔥 et 😂 te donnent +1 chacun.</p></div>`
+      :`<div class="card"><h2>Ta réaction</h2><div class="bubbles"><button type="button" class="bubble${S.vt[ME]==="fire"?" on":""}" data-act="tod" data-c="fire">🔥 Chaud</button><button type="button" class="bubble${S.vt[ME]==="lol"?" on":""}" data-act="tod" data-c="lol">😂 Mort de rire</button><button type="button" class="bubble${S.vt[ME]==="soft"?" on":""}" data-act="tod" data-c="soft">😬 Trop soft</button><button type="button" class="bubble${S.vt[ME]==="nope"?" on":""}" data-act="tod" data-c="nope">🚫 J’y crois pas</button></div></div>`;
+    const on=online(), voters=S.pl.filter(p=>p.id!==who&&on.has(p.id));
+    below+=`<p class="hint center">Réactions : ${voters.filter(p=>S.vt[p.id]).length}/${voters.length}</p>`;
+    nav=isHost?`<div class="nav"><button class="btn primary" data-act="reveal">Révéler le score</button></div>`+hostSkip:"";
+  } else {
+    const reactName={fire:"🔥 Chaud",lol:"😂 Mort de rire",soft:"😬 Trop soft",nope:"🚫 Mytho"};
+    card=`<p class="who">Manche de <b>${esc(nm(who))}</b></p><p class="big">${sentence}</p><div class="txt">${esc((S.answers||{})[who]||"")}</div>`;
+    below=`<div class="card"><h2>+${r.pts||0} point${(r.pts||0)>1?"s":""}</h2>`
+      +S.pl.filter(p=>p.id!==who).map(p=>`<div class="prow"><span>${esc(p.n)}</span><b>${reactName[S.vt[p.id]]||"—"}</b></div>`).join("")
+      +`<p class="hint">${r.passed?"Vérité forcée après un passe : +1. ":r.kind==="truth"?"Vérité : +2. ":r.done?"Gage fait : +3. ":""}Chaque 🔥 ou 😂 ajoute +1.</p></div>`;
+    nav=isHost?`<div class="nav"><button class="btn primary" data-act="next">${last?"Terminer la partie 🏁":"Manche suivante"}</button></div>`:`<p class="hint">L’hôte lance la suite.</p>`;
+  }
+  $("#game").innerHTML=`<div class="top"><span>Manche ${S.i+1} sur ${n}</span><span>${M.ico} ${M.name}</span></div>
+    <div class="prog"><i style="width:${(S.i+1)/n*100}%"></i></div>
+    <article class="rcard${fresh?" fresh":""}" style="--tc:${M.tc}"><span class="badge">${M.ico} ${M.name}</span>${card}</article>
+    ${below}${scoreCard()}${nav}
+    <button class="link" data-act="leave">Quitter le salon</button>`;
+  if(fresh) window.scrollTo(0,0);
 }
 
 /* ---------- Photos (consentement : tu choisis, tu valides) ---------- */
@@ -715,8 +1196,11 @@ function lobby(){
     const m=problem(); $("#phint").textContent=m; $("#start").disabled=!!m;
   } else {
     $("#phint").textContent="L’hôte lance la partie quand tout le monde est là.";
-    if(c&&c.types) $("#sum").textContent=`${c.rounds} manches · `+Object.keys(c.types).filter(t=>c.types[t]&&META[t]).map(t=>META[t].name).join(", ")+(c.spicy?" · 🌶️ piquant +18":"")+(c.keep?" · 🏆 points cumulés":"")+((c.packs&&c.packs.length)?" · 📦 "+c.packs.map(k=>PACKS[k]?PACKS[k].name:"").filter(Boolean).join(", "):"");
+    const mode=c&&c.mode||"classic";
+    const names=mode==="dare"?"Action ou Vérité +18":mode==="spicy"?("Qui de nous +18 · "+Object.keys(c.typesSpicy||{}).filter(t=>c.typesSpicy[t]&&META[t]).map(t=>META[t].name).join(", ")):Object.keys((c&&c.types)||{}).filter(t=>c.types[t]&&META[t]).map(t=>META[t].name).join(", ");
+    if(c) $("#sum").textContent=`${c.rounds||""} manches · ${names}`+(mode==="classic"&&c.spicy?" · 🌶️ piquant":"")+(c.keep?" · 🏆 points cumulés":"")+(mode==="dare"?" · intensité "+(c.heat===1?"chaude":c.heat===3?"sans limite":"très chaude"):"");
   }
+  applyModeBoxes();
 }
 const keepOn=()=>!!(S&&S.cfg&&S.cfg.keep);
 function scoreCard(){
@@ -727,13 +1211,13 @@ function scoreCard(){
   return `<div class="card score"><h2>🏆 ${kp?"Classement général":"Points"}</h2>${kp?`<p class="hint">Partie ${S.gn+1} · les points s’additionnent</p>`:""}${s.map(p=>`<div class="prow"><span>${esc(p.n)}${kp?` <small class="mut">+${S.sc[p.id]||0} cette partie</small>`:""}</span><b${prev[p.id]!==undefined&&cur[p.id]>prev[p.id]?' class="bump"':""}>${cur[p.id]}</b></div>`).join("")}</div>`;
 }
 function gameW(){
-  const r=S.r, M=META[r.type], n=S.N, last=S.i===n-1, W=writers(), me=W.includes(ME), ans=S.answers||{};
+  const r=S.r, M=metaOf(r.type), n=S.N, last=S.i===n-1, W=writers(), me=W.includes(ME), ans=S.answers||{};
   const g=S.st==="guess", rev=g&&S.sub==="r", a=g?S.order[S.gi]:null;
   const fresh=L.seen!==S.i; L.seen=S.i; if(fresh) L.draft="";
   const q = r.type==="friend" ? (ME===r.target ? `Thème : <b>${esc(r.text)}</b><br>Les autres devinent… c’est toi qui valides 😏` : `Devine pour <b>${esc(nm(r.target))}</b> : ${esc(r.text)}`)
     : r.type==="description" ? (ME===r.target ? `Les autres te décrivent… <b>toi</b> 😏` : `Décris <b>${esc(nm(r.target))}</b>`) : esc(r.text);
   const rule = r.type==="description" ? `<p class="how">🎯 Consigne : ${esc(r.rule)}. N’écris pas son prénom.</p>` : "";
-  const ph = {vote:"Un prénom + pourquoi (ex : Léa, parce que…)",anecdote:"Raconte ton anecdote sans te trahir…",description:"Décris la personne sans écrire son prénom…",friend:"Ta réponse (ex : des lasagnes)…"}[r.type];
+  const ph = {vote:"Un prénom + pourquoi, sans te trahir",anecdote:"Raconte ton anecdote sans te trahir…",description:"Décris la personne sans écrire son prénom…",friend:"Ta réponse…",fantasy:"Ton fantasme, précis, sans dire que c’est toi…"}[r.type]||"Écris ici…";
   let card="", below="", nav="";
   if(!g){
     card=`<p class="big">${q}</p>${rule}<p class="how">${M.how}</p>`;
@@ -775,7 +1259,7 @@ function gameW(){
   if(fresh) window.scrollTo(0,0);
 }
 function gameP(){
-  const r=S.r, M=META.punch, n=S.N, last=S.i===n-1, isT=ME===r.target, ans=S.answers||{};
+  const r=S.r, M=metaOf("punch"), n=S.N, last=S.i===n-1, isT=ME===r.target, ans=S.answers||{};
   const fresh=L.seen!==S.i; L.seen=S.i; if(fresh) L.draft="";
   const sentence=esc(String(r.text).replace(/\{nom\}/g,nm(r.target)));
   const card=`<p class="who">😂 Sur <b>${esc(nm(r.target))}</b></p><p class="big">${sentence}</p>`+(S.st==="write"?`<p class="how">${M.how}</p>`:"");
@@ -805,9 +1289,9 @@ function gameP(){
     <button class="link" data-act="leave">Quitter le salon</button>`;
   if(fresh) window.scrollTo(0,0);
 }
-const RL=[null,"😐 Bof","😬 Aïe","😈 Ah le bâtard !"];
 function gameR(){
-  const r=S.r, M=META.roast, n=S.N, last=S.i===n-1, ans=S.answers||{}, isT=ME===r.target;
+  const RL=roastLab();
+  const r=S.r, M=metaOf("roast"), n=S.N, last=S.i===n-1, ans=S.answers||{}, isT=ME===r.target;
   const fresh=L.seen!==S.i; L.seen=S.i; if(fresh) L.draft="";
   const tn=esc(nm(r.target)), sentence=esc(String(r.text).replace(/\{nom\}/g,nm(r.target)));
   const card=`<p class="who">${esc(r.theme||"")} · sur <b>${tn}</b></p><p class="big">${sentence}</p>`+(S.st==="write"?`<p class="how">${M.how}</p>`:"");
@@ -851,7 +1335,7 @@ function gameR(){
   if(fresh) window.scrollTo(0,0);
 }
 function gameD(){
-  const r=S.r, M=META.defoule, n=S.N, last=S.i===n-1, ans=S.answers||{};
+  const r=S.r, M=metaOf("defoule"), n=S.N, last=S.i===n-1, ans=S.answers||{};
   const fresh=L.seen!==S.i; L.seen=S.i; if(fresh) L.draft="";
   const sentence=esc(String(r.text).replace(/\{nom\}/g,nm(r.target)));
   const tg=/\{nom\}/.test(String(r.text)), isT=tg&&ME===r.target;
@@ -887,11 +1371,13 @@ function gameD(){
   if(fresh) window.scrollTo(0,0);
 }
 function game(){
+  if(S.r.type==="tod") return gameTod();
+  if(S.r.type==="prefer"||S.r.type==="never") return gameAB();
   if(S.r.type==="roast") return gameR();
   if(S.r.type==="defoule") return gameD();
   if(S.r.type==="punch") return gameP();
   if(isW(S.r.type)) return gameW();
-  const r=S.r, M=META[r.type], n=S.N, last=S.i===n-1, me=ME===r.who, ask=S.st==="ask", res=S.st==="res", e=eligIds();
+  const r=S.r, M=metaOf(r.type), n=S.N, last=S.i===n-1, me=ME===r.who, ask=S.st==="ask", res=S.st==="res", e=eligIds();
   const fresh=L.seen!==S.i; L.seen=S.i; if(fresh) L.draft="";
   const btn=(p,act,on)=>`<button class="pick${on?" on":""}" data-act="${act}" data-c="${esc(p.id)}">${esc(p.n)}</button>`;
   let b="";
@@ -957,7 +1443,7 @@ function game(){
 function end(){
   const med=["🥇","🥈","🥉"], s=[...S.pl].sort((a,b)=>(S.sc[b.id]||0)-(S.sc[a.id]||0));
   const kp=keepOn()&&(S.gn||0)>0, T=S.tot||{}, g=[...S.pl].sort((a,b)=>(T[b.id]||0)-(T[a.id]||0));
-  $("#end").innerHTML=`<header class="hero"><div class="logo">🏁</div><h1>Fin de partie&nbsp;!</h1><p>${S.N} manche${S.N>1?"s":""} jouée${S.N>1?"s":""}. Merci d’avoir joué, et d’avoir (presque) dit la vérité.</p></header>
+  $("#end").innerHTML=`<header class="hero"><div class="logo">🏁</div><h1>Fin de partie&nbsp;!</h1><p>${S.N} manche${S.N>1?"s":""} jouée${S.N>1?"s":""}. ${(S.cfg&&S.cfg.mode&&S.cfg.mode!=="classic")?"Majeur·es, consentant·es, et un peu moins innocents.":"Merci d’avoir joué, et d’avoir (presque) dit la vérité."}</p></header>
     <div class="card"><h2>${kp?"Classement de cette partie":"Classement"}</h2>${s.map((p,k)=>`<div class="prow"><span>${med[k]||(k+1)+"."} ${esc(p.n)}</span><b>${S.sc[p.id]||0}</b></div>`).join("")}</div>`
     +(kp?`<div class="card"><h2>🏆 Classement général · ${S.gn} partie${S.gn>1?"s":""}</h2>${g.map((p,k)=>`<div class="prow"><span>${med[k]||(k+1)+"."} ${esc(p.n)} <small class="mut">+${S.sc[p.id]||0}</small></span><b>${T[p.id]||0}</b></div>`).join("")}</div>`:"")
     +(isHost?`<button class="btn primary big" data-act="again">${kp?"Partie suivante : on garde le classement":"Rejouer avec le même salon"}</button>`:`<p class="hint">L’hôte peut relancer une partie.</p>`)
@@ -1143,6 +1629,9 @@ function act(a,b){
     case "mtoggle": SET.music=!SET.music; saveSet(); MU.unlocked=true; applySet(); break;
     case "setopen": $("#setpanel").hidden=false; break;
     case "setclose": $("#setpanel").hidden=true; break;
+    case "mode": if(S&&!isHost) break; ensureCfg(); L.cfg.mode=b.dataset.m||"classic"; try{localStorage.setItem("qdn:prefmode", L.cfg.mode);}catch(e){} if(S&&isHost){ bc(); render(); } else paintModes(); break;
+    case "heat": if(!isHost) break; ensureCfg(); L.cfg.heat=+b.dataset.h||2; bc(); render(); break;
+    case "tod": { const field=$("#writtenAnswer"); const text=field?field.value.trim():String(L.draft||"").trim(); if(b.dataset.need==="text"&&!text){ toast("Écris quelque chose avant d’envoyer."); if(field) field.focus(); return; } L.draft=text; send({k:"tod", c:b.dataset.c||"", text}); break; }
     case "rejoin": rejoin(); break;
     case "forget": clearSess(); $("#rejoin").hidden=true; break;
     case "create": $("#rejoin").hidden=true; enter(true); break;
@@ -1162,8 +1651,9 @@ function act(a,b){
     case "nexttext": if(isHost&&S.st==="guess"&&S.sub==="r"){ nextText(); bc(); render(); } break;
     case "answer": { const field=$("#writtenAnswer"); const text=field?field.value.trim():L.draft.trim(); if(!text){ L.note="Écris une réponse avant de l’envoyer."; if(field) field.focus(); return; } L.draft=text; send({k:"answer",text}); L.rk=""; if(field) field.blur(); render(); break; }
     case "reveal":
-      if(!isHost) break;
-      if(S.r.type==="roast"){ if(S.st==="write") startPick(); else if(S.st==="pick") revealR(); else break; }
+      if(!isHost||!S||!S.r) break;
+      if(S.r.type==="tod"){ if(S.st==="react") revealTod(); else if(S.st==="do"&&S.r.all) revealAll(); else break; }
+      else if(S.r.type==="roast"){ if(S.st==="write") startPick(); else if(S.st==="pick") revealR(); else break; }
       else if(S.r.type==="defoule"){ if(S.st==="write") startPick(); else if(S.st==="pick") revealD(); else break; }
       else if(S.r.type==="punch"){ if(S.st==="write") startPick(); else break; }
       else if(S.st==="ask") reveal();
@@ -1191,7 +1681,11 @@ document.addEventListener("change", e => {
   else if(t.id==="spicy"){ if(!isHost) return; L.cfg.spicy=t.checked; bc(); render(); }
   else if(t.id==="keep"){ if(!isHost) return; L.cfg.keep=t.checked; bc(); render(); }
   else if(t.dataset.pack){ if(!isHost) return; L.cfg.packs=L.cfg.packs||{}; L.cfg.packs[t.dataset.pack]=t.checked; bc(); render(); }
-  else if(t.id==="packonly"){ if(!isHost) return; L.cfg.packOnly=t.checked; bc(); render(); }
+  else if(t.id==="packonly"||t.id==="packonly18"){ if(!isHost) return; L.cfg.packOnly=t.checked; bc(); render(); }
+  else if(t.dataset.stype){ if(!isHost) return; ensureCfg(); L.cfg.typesSpicy[t.dataset.stype]=t.checked; bc(); render(); }
+  else if(t.dataset.spack){ if(!isHost) return; ensureCfg(); if(Array.isArray(L.cfg.packsSpicy)){ const o={}; L.cfg.packsSpicy.forEach(k=>o[k]=true); L.cfg.packsSpicy=o; } L.cfg.packsSpicy[t.dataset.spack]=t.checked; bc(); render(); }
+  else if(t.dataset.dcat){ if(!isHost) return; ensureCfg(); L.cfg.dareCats[t.dataset.dcat]=t.checked; bc(); render(); }
+  else if(t.id==="dareduo"){ if(!isHost) return; ensureCfg(); L.cfg.dareDuo=t.checked; bc(); render(); }
   else if(t.id==="usemine"){ L.cfg.useMine=t.checked; }
   else if(t.id==="cons"){ L.ok=t.checked; if(!L.ok) L.photos=[]; saveLocalMedia(); refreshPhotos(); syncProf(); }
   else if(t.id==="files"){ addPhotos(t.files).then(()=>{ t.value=""; refreshPhotos(); syncProf(); }); }
@@ -1200,6 +1694,7 @@ $("#custom").addEventListener("input", e => { L.cfg.custom=e.target.value; });
 $("#pcode").addEventListener("keydown", e => { if(e.key==="Enter"){ e.preventDefault(); enter(false); } });
 $("#pname").addEventListener("keydown", e => { if(e.key==="Enter"){ e.preventDefault(); enter(!$("#pcode").value.trim()); } });
 loadSet(); applySet();
+ensureCfg(); paintModes();
 Profile.attach("#pname");
 { const BP=bootParams(), sv=Sess.load("qdn"), pr=Profile.get();
   if(BP.code) $("#pcode").value=BP.code;
