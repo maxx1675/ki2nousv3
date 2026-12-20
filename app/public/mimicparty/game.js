@@ -403,7 +403,8 @@
       beginPlayback();
     } else if (S.ph === "playback" && S.play && t >= S.play.endAt) {
       beginScores();
-    } else if (S.ph === "scores" && t >= (S.revealAt || 0) + S.scores.length * 520 + 1600) {
+    } else if (S.ph === "scores" && t >= (S.revealAt || 0) + S.scores.length * 800 + 5000) {
+      /* on laisse largement le temps de lire chaque note (l'hôte peut passer avant) */
       beginWheel();
     } else if (S.ph === "wheel" && S.wheel && t >= S.wheel.at + 4400) {
       S.ph = "roundEnd"; S.since = t; S.nextAt = t + 7000; broadcast(true); render();
@@ -1324,7 +1325,9 @@
       '<p class="hint" style="text-align:center;margin-top:0">Sons, mélodie, rythme, intensité, pauses et tempo — pas la beauté de la voix.</p>' +
       (canVote() ? '<p class="hint" style="text-align:center;margin:4px 0">❤️ Dernière chance de voter pour ton coup de cœur (+' + FAV_BONUS + " pts).</p>" : "") +
       lines +
-      '<p class="hint" style="text-align:center">La roue des bonus va départager le meilleur imitateur…</p>' +
+      (isHost
+        ? '<button type="button" class="btn primary big" data-a="toWheel" style="margin-top:6px">Continuer vers la roue →</button>'
+        : '<p class="hint" style="text-align:center">La roue des bonus va départager le meilleur imitateur…</p>') +
       "</div>";
     paintVotes();
     updateScores();
@@ -1336,12 +1339,12 @@
     var lines = document.querySelectorAll(".mp-score-line");
     for (var i = 0; i < lines.length; i++) {
       var el = lines[i];
-      var due = S.revealAt + i * 520;
+      var due = S.revealAt + i * 800;
       if (t >= due && el.dataset.on !== "1") {
         el.dataset.on = "1";
         el.classList.add("revealed");
         var note = el.querySelector(".note");
-        animateNumber(note, Number(note && note.dataset.target) || 0, 650);
+        animateNumber(note, Number(note && note.dataset.target) || 0, 800);
         MimicAudio.sfx(i === 0 ? "ding" : "tick");
       }
     }
@@ -2373,6 +2376,7 @@
       return;
     }
     if (a === "playClip") return playClip(v);
+    if (a === "toWheel") { if (isHost && S && S.ph === "scores") beginWheel(); return; }
     if (a === "vote") return voteFor(v);
     if (a === "recPlay") return recPlay(v);
     if (a === "recDuel") return recDuel(v);

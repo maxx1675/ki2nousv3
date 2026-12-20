@@ -175,6 +175,22 @@ describe("Mimic Party — comparaison audio", () => {
     expect(copy.score).toBeLessThanOrEqual(55);
   });
 
+  it("donne une note lisible à une imitation imparfaite (calibration v3)", () => {
+    /* Une imitation humaine n'est jamais identique à l'original : un peu de
+     * souffle, une autre phase et une durée légèrement différente ne doivent
+     * plus écraser la note autour de 5/100. */
+    const base = tone(220, 1.22, 0.4);
+    const hiss = noise(1.22);
+    const imperfect = new Float32Array(base.length);
+    for (let i = 0; i < base.length; i++) imperfect[i] = base[i] * 0.88 + hiss[i] * 0.12;
+
+    const result = score.compare(original, score.features(imperfect, SR));
+    expect(result.score).toBeGreaterThanOrEqual(55);
+    expect(result.score).toBeLessThanOrEqual(90);
+    expect(result.parts.timbre).toBeLessThan(80);
+    expect(result.flags.copy).toBeFalsy();
+  });
+
   it("classe une mauvaise hauteur sous l'original, puis le bruit et le silence", () => {
     const wrong = score.compare(original, score.features(tone(440, 1.2), SR));
     const noisy = score.compare(original, score.features(noise(1.2), SR));

@@ -146,6 +146,33 @@
     ["goat", "Chèvre qui hurle", "🐐", "animaux", 2, "voice", "goat scream", "Mèèèèh… aaaah !", "La chèvre qui crie comme un humain."],
     ["cocorico", "Cocorico", "🐓", "animaux", 1, "voice", "cocorico rooster", "Cocoricooo !", "Le coq à 6 heures du matin."],
 
+    /* ---- v3 : TikTok récents ---- */
+    ["jiggle", "My money don’t jiggle jiggle", "💸", "tiktok", 2, "voice", "my money don't jiggle jiggle", "My money don’t jiggle jiggle, it folds.", "Le rap de Louis Theroux devenu hymne TikTok."],
+    ["aintnoway", "Boy, ain’t no way", "🙅", "tiktok", 1, "voice", "boy aint no way boy", "Boy, ain’t no way, boy !", "Le déni légendaire de Duke Dennis."],
+    ["lethimcook", "Let him cook", "👨‍🍳", "recent", 1, "voice", "let him cook", "Let him cook !", "Laisse-le cuisiner : il gère."],
+    ["sideeye", "Bombastic side eye", "👀", "tiktok", 2, "voice", "bombastic side eye", "Bombastic side eye… criminal offensive side eye.", "Le regard de travers qui juge absolument tout."],
+    ["whatsigma", "Erm, what the sigma ?", "🗿", "recent", 2, "voice", "erm what the sigma", "Erm… what the sigma ?", "La stupeur brainrot des cours de récré."],
+    ["sixseven", "Six seven", "6️⃣", "recent", 1, "voice", "six seven", "Six seven !", "Le nombre qui a envahi TikTok."],
+    ["sussy", "Sussy baka", "🕵️", "tiktok", 1, "voice", "sussy baka", "Sussy baka !", "L’accusation préférée d’Among Us."],
+    ["grimace", "Grimace Shake", "🟣", "recent", 2, "voice", "grimace shake", "I just got the Grimace Shake…", "La milkshake violette qui a très mal tourné."],
+    ["ohio", "Only in Ohio", "🌽", "tiktok", 2, "voice", "only in ohio", "Only in Ohio !", "L’État où tout devient bizarre."],
+    ["ohmygodbro", "Oh my god, bro", "😱", "recent", 1, "voice", "oh my god bro oh hell nah", "Oh my god, bro… oh hell nah, man !", "Le désespoir viral des edits."],
+    ["skull", "Skull emoji", "💀", "recent", 1, "voice", "skull emoji matt rose", "Skull emoji 💀", "Matt Rose et son rire de mort."],
+
+    /* ---- v3 : YouTube / classiques ---- */
+    ["crabrave", "Crab Rave", "🦀", "youtube", 1, "song", "crab rave", "", "Les crabes qui dansent sur Noisestorm."],
+    ["numberone", "We Are Number One", "🦸", "youtube", 2, "song", "we are number one", "", "Le méchant de LazyTown devenu légende."],
+    ["whatislove", "What Is Love", "🕺", "international", 1, "song", "what is love haddaway", "", "Le hochement de tête de Night at the Roxbury."],
+    ["allstar", "All Star", "⭐", "international", 2, "song", "all star smash mouth", "", "Somebody once told me…"],
+    ["keyboardcat", "Keyboard Cat", "🎹", "youtube", 1, "song", "keyboard cat", "", "Le chat qui joue du piano pour ton échec."],
+    ["tunak", "Tunak Tunak Tun", "🕺", "ancien", 3, "song", "tunak tunak tun", "", "Le clip indien le plus mémé de l’an 2000."],
+    ["dejavu", "Deja Vu (Initial D)", "🚗", "youtube", 2, "song", "initial d deja vu", "", "Le drift des montagnes japonaises."],
+    ["chocolate", "Chocolate Rain", "🌧️", "ancien", 2, "song", "chocolate rain", "", "Tay Zonday et son micro légendaire."],
+    ["moskau", "Moskau", "🪆", "ancien", 2, "song", "moskau moskau", "", "Le refrain des années 70 devenu mème."],
+    ["barbie", "Barbie Girl", "💗", "international", 1, "song", "barbie girl", "", "Aqua et le monde tout rose."],
+    ["vengaboys", "Boom, Boom, Boom, Boom!!", "💥", "ancien", 1, "song", "vengaboys boom boom boom boom", "", "La fête des années 90."],
+    ["turtles", "I like turtles", "🐢", "ancien", 1, "voice", "i like turtles", "I like turtles.", "Le zombie kid le plus célèbre de YouTube."],
+
     /* ---- effets sonores (mode « Tous les sons ») ---- */
     ["vineboom", "Vine Boom", "💥", "international", 1, "sfx", "vine boom", "", "Le boom qui ponctue absolument tout."],
     ["bruh", "Bruh", "😐", "international", 2, "sfx", "bruh", "Bruh.", "La réaction ultime face à une évidence."],
