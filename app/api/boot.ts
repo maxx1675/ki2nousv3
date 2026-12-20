@@ -3,11 +3,17 @@ import type { HttpBindings } from "@hono/node-server";
 import { env } from "./lib/env";
 import { log } from "./lib/logger";
 import { relay } from "./lib/relay-singleton";
+import { securityHeaders, sameOriginGuard } from "./lib/security";
 import { roomsRoutes, startSweeper } from "./routes/rooms";
 import { menteurs, menteursRoutes, startMenteursSweeper } from "./routes/menteurs";
 import { youtubeRoutes } from "./routes/youtube";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
+
+// En-têtes de sécurité sur toutes les réponses (pages, API, SSE, fichiers statiques)
+// et refus des requêtes d'écriture venant d'un autre site (CSRF / origine tierce).
+app.use("*", securityHeaders);
+app.use("/api/*", sameOriginGuard);
 
 // Menteurs : le serveur est autoritaire. Le relais SSE ne sert qu'à prévenir
 // les clients qu'un nouvel état est disponible ; les mains restent privées.

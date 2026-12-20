@@ -6,6 +6,12 @@
 <meta name="description" content="Les Petites Vérités — tout le monde confie une vérité, deux joueurs échangent les leurs en secret. Défends la vérité de l'autre sans te faire griller. 18+">
 <title>Les Petites Vérités · 18+</title>
 <meta name="theme-color" content="#6a47ff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -477,7 +483,7 @@ function bind(){
     S=d; lastSt=Date.now();
     render();
   });
-  R.on("act", d => { if(isHost) hostAct(d); });
+  R.on("act", (d, meta) => { if(isHost) hostAct(trustedAct(d, meta)); });
   R.on("pv", d => {
     d=d||{};
     if(d.k==="truth" && typeof d.text==="string" && d.round===((S&&S.round)||0)){
@@ -495,7 +501,7 @@ function bind(){
     try{ R&&R.leave(); }catch(e){}
     R=null; S=null; isHost=false; show("home");
   });
-  Party.listen(R,code,()=>Sess.clear("vt"));
+  Party.listen(R,code,()=>Sess.leave("vt"));
 }
 /* Passage de relais : l'hôte a disparu, le serveur nous désigne avec la dernière « photo » de la partie */
 function onPromoted(snap){
@@ -850,7 +856,7 @@ function render(){
       </div>
       <div id="vtmid"></div>
       ${isHost?`<button class="btn primary big" data-act="next">${S.round>=S.cfg.rounds?"Voir le final 🏁":"Manche suivante ▶️"}</button>`:`<p class="hint center">En attente de l’hôte pour la suite…</p>`}`;
-    if(S.round<S.cfg.rounds)Party.endCard("#vtmid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("vt")});
+    if(S.round<S.cfg.rounds)Party.endCard("#vtmid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("vt")});
   }
 }
 
@@ -921,7 +927,7 @@ function renderFinal(){
     ${isHost?`<button class="btn big" data-act="replay">🔁 Rejouer une partie</button>`:`<p class="hint center">L’hôte peut relancer une partie.</p>`}
   `;
   Gages.mount("#gage",{R,who:sorted.length?sorted[sorted.length-1].n:""});
-  Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("vt")});
+  Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("vt")});
   $("#final-stage").dataset.recap = recap;
   const fs=$("#final-stage"); fs.classList.remove("stage"); void fs.offsetWidth; fs.classList.add("stage");
   confetti();
@@ -1103,7 +1109,7 @@ document.addEventListener("click", e=>{
   else if(a==="forget"){ clearSess(); $("#rejoin").hidden=true; }
   else if(a==="create"){ $("#rejoin").hidden=true; enter(true); }
   else if(a==="join") enter(false);
-  else if(a==="leave"){ clearSess(); if(R) R.leave(); location.href="/"; }
+  else if(a==="leave"){ Sess.leave("vt"); if(R) R.leave(); location.href="/"; }
   else if(a==="mode"&&isHost&&S.ph==="lobby"){ S.cfg.mode=t.dataset.id; bc(); render(); }
   else if(a==="timer"&&isHost&&S.ph==="lobby"){ S.cfg.timer=+t.dataset.v; bc(); render(); }
   else if(a==="ghost"&&isHost&&S.ph==="lobby"){ S.cfg.ghost=t.dataset.v; bc(); render(); }

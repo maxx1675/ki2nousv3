@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { MenteursEngine, type MenteursAction, type MenteursConfig } from "../lib/menteurs";
+import { clientIp, RateLimiter } from "../lib/security";
 
 /**
  * Routes du jeu « La Table Des Menteurs ».
@@ -9,39 +10,14 @@ import { MenteursEngine, type MenteursAction, type MenteursConfig } from "../lib
 export const menteurs = new MenteursEngine();
 export const menteursRoutes = new Hono();
 
-const attempts = new Map<string, { n: number; t: number }>();
-function rateLimited(ip: string): boolean {
-  const now = Date.now();
-  const cur = attempts.get(ip);
-  if (!cur || now - cur.t > 60_000) {
-    attempts.set(ip, { n: 1, t: now });
-    return false;
-  }
-  cur.n += 1;
-  if (attempts.size > 2000) {
-    for (const [k, v] of attempts) if (now - v.t > 60_000) attempts.delete(k);
-  }
-  return cur.n > 40;
-}
+/* Limites par IP réelle (cf-connecting-ip / X-Forwarded-For / socket), partagées avec le relais. */
+const limAttempts = new RateLimiter({ windowMs: 60_000, max: 40, maxKeys: 2000 });
+const limActions = new RateLimiter({ windowMs: 60_000, max: 240, maxKeys: 4000 });
+const rateLimited = (ip: string) => !limAttempts.allow(ip);
 /* Les actions de jeu sont plus fréquentes que les créations de salon :
    on garde une limite séparée, large mais suffisante contre le spam. */
-const actionAttempts = new Map<string, { n: number; t: number }>();
-function actionRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const cur = actionAttempts.get(ip);
-  if (!cur || now - cur.t > 60_000) {
-    actionAttempts.set(ip, { n: 1, t: now });
-    return false;
-  }
-  cur.n += 1;
-  if (actionAttempts.size > 4000) {
-    for (const [k, v] of actionAttempts) if (now - v.t > 60_000) actionAttempts.delete(k);
-  }
-  return cur.n > 240;
-}
-function ipOf(c: { req: { header: (name: string) => string | undefined } }): string {
-  return (c.req.header("x-forwarded-for") || c.req.header("x-real-ip") || "local").split(",")[0].trim();
-}
+const actionRateLimited = (ip: string) => !limActions.allow(ip);
+const ipOf = (c: Parameters<typeof clientIp>[0]) => clientIp(c);
 
 menteursRoutes.post(
   "/create",

@@ -11,7 +11,8 @@ function setup(opts = {}) {
   const r = new Relay({ now: () => t, hostGraceMs: 20000, roomTtlMs: 600000, ...opts });
   const adv = (ms: number) => { t += ms; r.sweep(); };
   const enter = (room: string, cid: string, extra: any = {}) => {
-    const j: any = r.join({ room, cid, ...extra });
+    const token = "token" in extra ? extra.token : r.tokenFor(room, cid);
+    const j: any = r.join({ room, cid, ...extra, token });
     if (!j.ok) return { j, s: null as any, o: null as any };
     const s = mkSink();
     const o: any = r.open(room, cid, j.conn, s.sink);
@@ -127,6 +128,73 @@ describe("reprise après tout le monde parti", () => {
     expect(b.j.host).toBe(false);
     adv(21000);
     expect(b.s.last("host").cid).toBe("b");
+  });
+});
+
+describe("sécurité du relais", () => {
+  it("exige le jeton pour reprendre un cid déjà connu (et bloque l'usurpation de l'hôte)", () => {
+    const { r, enter } = setup();
+    const a = enter("uc-ABCD", "a", { create: true });
+    expect(a.j.token).toBeTruthy();
+    // sans jeton ou avec un mauvais jeton : refusé
+    const noTok: any = r.join({ room: "uc-ABCD", cid: "a", resume: true, wasHost: true });
+    expect(noTok.ok).toBe(false);
+    expect(noTok.status).toBe(403);
+    expect(noTok.code).toBe("badid");
+    const badTok: any = r.join({ room: "uc-ABCD", cid: "a", resume: true, token: "faux" });
+    expect(badTok.ok).toBe(false);
+    expect(badTok.status).toBe(403);
+    // avec le bon jeton : hôte
+    const good: any = r.join({ room: "uc-ABCD", cid: "a", resume: true, token: a.j.token });
+    expect(good.ok).toBe(true);
+    expect(good.host).toBe(true);
+    // un nouveau cid entre librement et reçoit un jeton
+    const b: any = r.join({ room: "uc-ABCD", cid: "b" });
+    expect(b.ok).toBe(true);
+    expect(b.host).toBe(false);
+    expect(b.token).toBeTruthy();
+    expect(r.event({ room: "uc-ABCD", conn: b.conn, topic: "st", data: 1 })).toMatchObject({ ok: false, status: 403 });
+  });
+  it("un salon vide n'est pas écrasé par un inconnu qui tente create", () => {
+    const { r, adv, enter } = setup();
+    const a = enter("uc-ABCD", "a", { create: true });
+    a.o.close();
+    adv(1000);
+    const intruder: any = r.join({ room: "uc-ABCD", cid: "x", create: true });
+    expect(intruder.ok).toBe(true);
+    expect(intruder.host).toBe(false);
+    expect(r.rooms.get("uc-ABCD")?.hostCid).toBe("a");
+    // le membre légitime peut, lui, recréer le salon avec son jeton
+    const fresh: any = r.join({ room: "uc-ABCD", cid: "a", create: true, token: a.j.token });
+    expect(fresh.ok).toBe(true);
+    expect(fresh.host).toBe(true);
+  });
+  it("open() n'accepte que le billet délivré par join() pour ce couple (salon, cid)", () => {
+    const { r, adv } = setup();
+    const a: any = r.join({ room: "uc-ABCD", cid: "a", create: true });
+    const b: any = r.join({ room: "uc-ABCD", cid: "b" });
+    expect((r.open("uc-ABCD", "b", a.conn, mkSink().sink) as any).ok).toBe(false); // mauvais cid
+    expect((r.open("uc-ABCD", "a", "inconnu", mkSink().sink) as any).status).toBe(403);
+    adv(3 * 60000); // billet expiré
+    expect((r.open("uc-ABCD", "b", b.conn, mkSink().sink) as any).status).toBe(403);
+  });
+  it("le relais ajoute le cid vérifié à chaque événement", () => {
+    const { r, enter } = setup();
+    const a = enter("uc-ABCD", "a", { create: true });
+    const b = enter("uc-ABCD", "b");
+    r.event({ room: "uc-ABCD", conn: b.j.conn, topic: "act", data: { p: "a", k: "join" }, to: "host" });
+    const evt: any = a.s.last("evt");
+    expect(evt.cid).toBe("b");
+    expect(evt.data.p).toBe("a"); // le relais ne réécrit pas les données, il fournit l'identité à part
+  });
+  it("sanitize les salons publics", () => {
+    const { r } = setup();
+    expect(r.setPublic({ room: "uc-ABCD", game: "uc", host: "<img onerror=x>", count: 9999, max: 9999 })).toBe(true);
+    const pub: any = r.listPublic("uc")[0];
+    expect(pub.host).not.toContain("<");
+    expect(pub.max).toBeLessThanOrEqual(64);
+    expect(pub.count).toBeLessThanOrEqual(pub.max);
+    expect(r.setPublic({ room: "uc-ABCD", game: "<script>", host: "x" })).toBe(false);
   });
 });
 

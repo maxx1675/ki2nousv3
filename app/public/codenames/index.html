@@ -1,5 +1,12 @@
 <!DOCTYPE html>
 <html lang="fr" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e2452c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Codenames</title>
 <style>
 :root{--red:#c4301c;--blue:#1f8fb0;--yel:#ffd21f;--grn:#2cff8a;--ink:#2a1208;--card:#f6e6c8}
@@ -160,13 +167,13 @@ async function enter(create,o){
  if(!x)return;
  R=x.R;code=x.code;isHost=R.host;
  Sess.save("cn",{code,name,host:isHost});setInterval(()=>Sess.touch("cn"),20000);
- Party.listen(R,code,()=>Sess.clear("cn"));
+ Party.listen(R,code,()=>Sess.leave("cn"));
  R.on("st",d=>{S=d;route()});
  R.on("key",d=>{KEY=d;route()});
  R.onPromote(onPromoted);
  R.onDemote(()=>{isHost=false;toast("Un autre joueur est devenu l’hôte");route()});
  if(isHost){
-  R.on("act",hostAct);
+  R.on("act", (d, meta) => hostAct(trustedAct(d, meta)));
   const snap=R.initSnap;
   if(snap&&snap.S){S=snap.S;H=snap.H||H}
   else{
@@ -271,7 +278,7 @@ function route(){
  if(!me()&&!isHost&&S.ph==="lobby"&&S.pl.length&&false)return;
  if(S.ph==="lobby")lobby();else game();
 }
-const plHtml=(p)=>`<div class="pl"><span class="dot ${p.on?"on":""}"></span>${eh(p.n)}${p.id===TK?" (toi)":""}${p.id===S.host?" 👑":""}${p.spy?" 🕵️":""}${isHost?` <span style="margin-left:auto">${p.t!=="r"?`<button class="btn sm" data-a="mv" data-id="${p.id}" data-t="r">🔴</button>`:""}${p.t!=="b"?`<button class="btn sm" data-a="mv" data-id="${p.id}" data-t="b">🔵</button>`:""}${p.t?`<button class="btn sm dk" data-a="spy" data-id="${p.id}">🕵️</button>`:""}${p.id!==TK?`<button class="btn sm dk" data-a="kick" data-id="${p.id}">✕</button>`:""}</span>`:""}</div>`;
+const plHtml=(p)=>`<div class="pl"><span class="dot ${p.on?"on":""}"></span>${eh(p.n)}${p.id===TK?" (toi)":""}${p.id===S.host?" 👑":""}${p.spy?" 🕵️":""}${isHost?` <span style="margin-left:auto">${p.t!=="r"?`<button class="btn sm" data-a="mv" data-id="${eh(p.id)}" data-t="r">🔴</button>`:""}${p.t!=="b"?`<button class="btn sm" data-a="mv" data-id="${eh(p.id)}" data-t="b">🔵</button>`:""}${p.t?`<button class="btn sm dk" data-a="spy" data-id="${eh(p.id)}">🕵️</button>`:""}${p.id!==TK?`<button class="btn sm dk" data-a="kick" data-id="${eh(p.id)}">✕</button>`:""}</span>`:""}</div>`;
 function lobby(){
  view("lobby");const col=(t,l)=>`<div class="tm ${t}"><b>${l}</b>${S.pl.filter(p=>p.t===t).map(plHtml).join("")}<button class="btn sm" data-a="join${t}">Rejoindre cette équipe</button></div>`;
  Q("#teams").innerHTML=col("r","🔴 Équipe rouge")+col("b","🔵 Équipe bleue")+`<div class="tm x"><b>Sans équipe</b>${S.pl.filter(p=>!p.t).map(plHtml).join("")||'<div class="hint">Tout le monde a choisi une équipe</div>'}</div>`;
@@ -307,7 +314,7 @@ function game(){
  Q("#log").innerHTML=[...S.log].reverse().map(l=>`<div>${eh(l.t)}</div>`).join("");
  const ce=Q("#cnend");
  if(ce){
-  if(S.ph==="end")Party.endCard(ce,{R,code,isHost,onLeave:()=>Sess.clear("cn")});
+  if(S.ph==="end")Party.endCard(ce,{R,code,isHost,onLeave:()=>Sess.leave("cn")});
   else if(ce.innerHTML)ce.innerHTML="";
  }
 }
@@ -327,7 +334,7 @@ document.addEventListener("click",async e=>{
  else if(a==="words")wordsModal();
  else if(a==="rules"){const m=document.createElement("div");m.className="mod";m.innerHTML='<div class="box"><h2>📜 Règles</h2><p>Deux équipes, rouge et bleue. Chaque équipe a un <b>maître-espion</b> qui voit la couleur des 25 cartes.</p><p>À son tour, il donne un <b>indice d’un seul mot + un nombre</b>. Ses agents sélectionnent des cartes (1er clic, contour vert partagé) puis les retournent (2e clic).</p><p>Bonne carte : on continue. Carte neutre ou adverse : le tour passe. <b>Assassin : défaite immédiate.</b> La première équipe qui trouve toutes ses cartes gagne.</p><button class="btn" onclick="this.closest(\'.mod\').remove()">Compris</button></div>';document.body.append(m)}
  else if(a==="copy"){try{await navigator.clipboard.writeText(code);say("Code copié : "+code)}catch(x){prompt("Code :",code)}}
- else if(a==="leave"){Sess.clear("cn");R&&R.leave();location.href="/"}
+ else if(a==="leave"){Sess.leave("cn");R&&R.leave();location.href="/"}
  else if(a==="joinr")send({k:"team",t:"r"});else if(a==="joinb")send({k:"team",t:"b"});
  else if(a==="mv")send({k:"team",tp:b.dataset.id,t:b.dataset.t});
  else if(a==="spy")send({k:"spy",tp:b.dataset.id});

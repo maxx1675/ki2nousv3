@@ -4,6 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Poker Face</title>
 <meta name="theme-color" content="#09090d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/base.css">
@@ -366,7 +372,7 @@ function crack(){if(L.out||!S||S.ph!=="round"||!S.t0||Net.now()<S.t0)return;L.ou
  if(navigator.vibrate)navigator.vibrate(200);send({k:"out"})}
 /* Photo du craquage : prise seulement si le joueur l'a activée, gardée sur SON appareil */
 function grabFace(){try{const v=L.tiles[ME]&&L.tiles[ME].querySelector("video");if(!v||!v.videoWidth)return;const k=Math.min(1,360/v.videoWidth),c=document.createElement("canvas");c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext("2d").drawImage(v,0,0,c.width,c.height);L.snaps.push({r:S.r,t:(S.cur&&S.cur.label)||"",data:c.toDataURL("image/jpeg",.65),shared:false})}catch(e){}}
-function addShared(d){if(!d||typeof d.data!=="string"||!d.data.startsWith("data:image/")||d.data.length>150000)return;
+function addShared(d){if(!d||typeof d.data!=="string"||d.data.length>150000||!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(d.data))return;
  const r=d.r|0,n=String(d.n||"?").slice(0,24);
  if(L.shared.some(x=>x.r===r&&x.data===d.data))return;
  L.shared.push({n,r,data:d.data,by:d.id||""});if(L.shared.length>60)L.shared.shift();snaps()}
@@ -387,13 +393,13 @@ function flagrant(){
  const photos=L.shared.filter(x=>x.r===S.r&&(x.by?loss.includes(x.by):loss.some(id=>nm(id)===x.n))).slice().reverse();
  const k=S.r+":"+photos.length+":"+photos.map(x=>x.data.length).join(",");
  if(el._k===k)return;el._k=k;
- el.innerHTML=`<div class="card"><h2>📸 Flagrant délit</h2><p class="hint" style="margin:0 0 8px">Les joueurs qui ont craqué : ${esc(loss.map(nm).join(", "))}. Leurs photos s'affichent automatiquement et rejoignent la galerie partagée.</p>${photos.length?`<div class="snapg">${photos.map(x=>`<figure><img src="${x.data}" alt=""><figcaption>${esc(x.n)}</figcaption></figure>`).join("")}</div>`:'<p class="hint center">Partage de la photo…</p>'}<p id="flagleft" class="hint center"></p></div>`;
+ el.innerHTML=`<div class="card"><h2>📸 Flagrant délit</h2><p class="hint" style="margin:0 0 8px">Les joueurs qui ont craqué : ${esc(loss.map(nm).join(", "))}. Leurs photos s'affichent automatiquement et rejoignent la galerie partagée.</p>${photos.length?`<div class="snapg">${photos.map(x=>`<figure><img src="${esc(x.data)}" alt=""><figcaption>${esc(x.n)}</figcaption></figure>`).join("")}</div>`:'<p class="hint center">Partage de la photo…</p>'}<p id="flagleft" class="hint center"></p></div>`;
 }
 function snaps(){
  const mine=S&&S.ph==="end"?L.snaps:L.snaps.filter(x=>S&&x.r===S.r),sfx=S&&S.ph==="end"?"-e":"";
  const m=$("#mysnap"+sfx),sh=$("#sharedsnap"+sfx);
- if(m)m.innerHTML=mine.length?`<div class="card snapc"><h2>📸 ${S.ph==="end"?"Mes craquages":"Ta tête au moment du craquage"}</h2><p class="hint" style="margin-top:0">Cette photo est seulement sur ton appareil.</p>`+mine.map(x=>{const i=L.snaps.indexOf(x);return`<div class="center"><img src="${x.data}" alt="Photo du craquage">${S.ph==="end"?`<small class="hint">Manche ${x.r} · ${esc(x.t)}</small>`:""}<div class="row" style="justify-content:center"><button class="btn" data-a="snapdl" data-i="${i}">💾 Enregistrer</button><button class="btn primary" data-a="snapshare" data-i="${i}" ${x.shared?"disabled":""}>${x.shared?"Partagée ✔":"📤 Partager au groupe"}</button><button class="btn" data-a="snapdel" data-i="${i}">🗑</button></div></div>`}).join("")+"</div>":"";
- if(sh)sh.innerHTML=L.shared.length?`<div class="card"><h2>🤣 Craquages partagés</h2><div class="snapg">${L.shared.slice().reverse().map(x=>`<figure><img src="${x.data}" alt=""><figcaption>${esc(x.n)} · manche ${x.r}</figcaption></figure>`).join("")}</div></div>`:"";
+ if(m)m.innerHTML=mine.length?`<div class="card snapc"><h2>📸 ${S.ph==="end"?"Mes craquages":"Ta tête au moment du craquage"}</h2><p class="hint" style="margin-top:0">Cette photo est seulement sur ton appareil.</p>`+mine.map(x=>{const i=L.snaps.indexOf(x);return`<div class="center"><img src="${esc(x.data)}" alt="Photo du craquage">${S.ph==="end"?`<small class="hint">Manche ${x.r} · ${esc(x.t)}</small>`:""}<div class="row" style="justify-content:center"><button class="btn" data-a="snapdl" data-i="${i}">💾 Enregistrer</button><button class="btn primary" data-a="snapshare" data-i="${i}" ${x.shared?"disabled":""}>${x.shared?"Partagée ✔":"📤 Partager au groupe"}</button><button class="btn" data-a="snapdel" data-i="${i}">🗑</button></div></div>`}).join("")+"</div>":"";
+ if(sh)sh.innerHTML=L.shared.length?`<div class="card"><h2>🤣 Craquages partagés</h2><div class="snapg">${L.shared.slice().reverse().map(x=>`<figure><img src="${esc(x.data)}" alt=""><figcaption>${esc(x.n)} · manche ${x.r}</figcaption></figure>`).join("")}</div></div>`:"";
 }
 setInterval(analyse,70);
 
@@ -623,7 +629,7 @@ async function enter(create,o){
  if(!x)return;
  R=x.R;code=x.code;isHost=R.host;
  Sess.save("pf",{code,name,host:isHost});setInterval(()=>Sess.touch("pf"),20000);
- Party.listen(R,code,()=>Sess.clear("pf"));
+ Party.listen(R,code,()=>Sess.leave("pf"));
  R.on("st",d=>{if(isHost||!d)return;S=d;
   // Si l'hôte nous a élagué (rechargement long, veille du téléphone), on redemande notre place.
   if(!S.pl.some(p=>p.id===ME))R.emit("act",{k:"join",p:ME,n:L.name},"host");
@@ -633,7 +639,7 @@ async function enter(create,o){
  // événements émis pendant sa reconnexion peuvent avoir été perdus.
  R.onPeers(()=>{for(const id of R.peers()){if(id!==ME&&!L.pcs[id])R.emit("sig",{f:ME,t:"hi",cam:camLive()?1:0},id)}});
  R.on("content",d=>{L.cur=d;L.started=false;L.prep=null;if(S&&S.ph==="round")prepare()});
- R.on("act",d=>{if(isHost)hostAct(d)});
+ R.on("act",(d,meta)=>{if(isHost)hostAct(trustedAct(d,meta))});
  R.on("rs",()=>{if(!isHost){resendItems();if(L.cur&&L.cur.data&&S&&S.cur&&L.cur.id===S.cur.id)send({k:"item",id:S.cur.id,kind:L.cur.kind,ref:L.cur.ref,label:S.cur.label||"",data:L.cur.data})}});
  R.on("snap",d=>addShared(d));
  R.on("kick",()=>{toast("L’hôte t’a retiré de la partie");Sess.clear("pf");try{R&&R.leave()}catch(e){}R=null;S=null;isHost=false;view("home")});
@@ -860,7 +866,7 @@ function result(){
  $("#media").innerHTML="";
  // Seuls les perdants ont une photo : les gagnants n'en prennent plus.
  autoShareSnaps();flagrant();snaps();
- if(R&&code)Party.endCard("#party-mid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("pf")});
+ if(R&&code)Party.endCard("#party-mid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("pf")});
 }
 function end(){
  view("end");const r=[...S.pl].sort((a,b)=>b.sc-a.sc||b.w-a.w);
@@ -868,7 +874,7 @@ function end(){
  $("#endbtn").innerHTML=(isHost?'<button class="btn primary big" data-a="again">Rejouer</button>':'<p class="hint center">L’hôte peut rejouer.</p>')+'<button class="btn big" data-a="leave">Nouvelle partie</button>';
  snaps();const lo=[...S.pl].sort((a,b)=>a.sc-b.sc||a.w-b.w)[0];
  Gages.mount("#gage",{R,who:lo?lo.n:"",fresh:true});
- Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("pf")});
+ Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("pf")});
 }
 
 /* ---------- contenu de la manche ---------- */
@@ -1106,7 +1112,7 @@ document.addEventListener("click",async e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a;
  if(a==="create")enter(true);else if(a==="join")enter(false);
  else if(a==="rules"){const m=document.createElement("div");m.className="mod";m.innerHTML='<div class="card"><h2>📜 Règles</h2><p>Chaque manche, un contenu (vidéo ou photo) est choisi au hasard parmi ceux proposés par les joueurs.</p><p>Ta webcam est analysée <b>dans ton navigateur</b> (rien n’est enregistré ni envoyé) : sourire, rire, grimace, surprise… Si tu réagis, tu es <b>éliminé</b> de la manche.</p><p>Ceux qui gardent leur Poker Face gagnent <b>1 point</b>. Le meilleur total gagne la partie.</p><button class="btn primary big" onclick="this.closest(\'.mod\').remove()">Compris</button></div>';document.body.append(m)}
- else if(a==="leave"){Sess.clear("pf");R&&R.leave();location.href=location.pathname}
+ else if(a==="leave"){Sess.leave("pf");R&&R.leave();location.href=location.pathname}
  else if(a==="addtxt"){const t=$("#txtc").value.trim();if(!t)return;const id=rid(),label=t.split("|")[0].slice(0,40);send({k:"item",id,kind:"txt",label,ref:t});libSave({id,partyId:id,kind:"txt",ref:t,label});$("#txtc").value=""}
  else if(a==="addsnd"){const k=$("#sndsel").value,id=rid(),label=SND[k].n;send({k:"item",id,kind:"snd",label,ref:k});libSave({id,partyId:id,kind:"snd",ref:k,label})}
  else if(a==="sndtest")playSnd($("#sndsel").value)

@@ -18,16 +18,25 @@ function toast(t){const e=document.createElement("div");e.className="toast";e.te
 const Sess={
   key:g=>"soiree:sess:"+g,
   save(g,o){try{localStorage.setItem(this.key(g),JSON.stringify({...o,ts:Date.now()}))}catch(e){}},
-  load(g,maxAge){try{const s=JSON.parse(localStorage.getItem(this.key(g))||"null");if(!s||!/^[A-Z0-9]{4}$/.test(s.code||""))return null;if(Date.now()-(s.ts||0)>(maxAge||6*3600e3))return null;return s}catch(e){return null}},
+  _read(g){try{return JSON.parse(localStorage.getItem(this.key(g))||"null")}catch(e){return null}},
+  load(g,maxAge,includeLeft){const s=this._read(g);if(!s||!/^[A-Z0-9]{4}$/.test(s.code||""))return null;if(Date.now()-(s.ts||0)>(maxAge||6*3600e3))return null;if(s.left&&!includeLeft)return null;return s},
   touch(g){const s=this.load(g,24*3600e3);if(s)this.save(g,s)},
-  clear(g){try{localStorage.removeItem(this.key(g))}catch(e){}}
+  clear(g){try{localStorage.removeItem(this.key(g))}catch(e){}},
+  /* Quitter volontairement une partie sans effacer sa place : on pourra la reprendre depuis l'accueil. */
+  leave(g){const s=this.load(g,24*3600e3,true);if(!s)return;try{localStorage.setItem(this.key(g),JSON.stringify({...s,left:true,leftAt:Date.now(),ts:Date.now()}))}catch(e){}},
+  peek(g){return this.load(g,24*3600e3,true)},
+  list(maxAge){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith("soiree:sess:"))continue;const g=k.slice(12);const s=this.load(g,maxAge||12*3600e3,true);if(s)out.push({game:g,...s})}}catch(e){}return out.sort((a,b)=>((b.leftAt||b.ts||0)-(a.leftAt||a.ts||0)))}
 };
-/* Paramètres d'URL : ?c=CODE (lien d'invitation), &go=1 (lancé depuis le salon de la soirée), &h=1 (hôte) */
+/* Paramètres d'URL : ?c=CODE (lien d'invitation), &go=1 (lancé depuis le salon de la soirée),
+   &h=1 (hôte), &rejoin=1 (reprendre une partie qu'on a quittée : efface le marqueur « left »). */
 function bootParams(){
   const q=new URLSearchParams(location.search);
   let c=(q.get("c")||"").toUpperCase();
   if(!c){const m=location.hash.match(/^#([A-Za-z0-9]{4})$/);if(m)c=m[1].toUpperCase()}
-  return{code:/^[A-Z0-9]{4}$/.test(c)?c:"",go:q.get("go")==="1",host:q.get("h")==="1"};
+  const code=/^[A-Z0-9]{4}$/.test(c)?c:"";
+  const rejoin=q.get("rejoin")==="1";
+  if(rejoin&&code){try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith("soiree:sess:"))continue;const s=JSON.parse(localStorage.getItem(k)||"null");if(s&&s.code===code&&s.left){s.left=false;s.leftAt=0;s.ts=Date.now();localStorage.setItem(k,JSON.stringify(s))}}}catch(e){}}
+  return{code,go:q.get("go")==="1",host:q.get("h")==="1",rejoin};
 }
 
 /* ---------- Bandeau d'état de connexion ---------- */
@@ -47,13 +56,19 @@ async join(room,o){
   const R={room,conn:"",isHost:false,hostCid:"",epoch:0,status:"connecting",closed:false,initSnap:null,
     peersSet:new Set(),cb:new Map(),es:null,lastRx:Date.now(),promCb:[],demCb:[],statCb:[],snapJ:"",snapT:0,snapPend:null,rj:null,tries:0};
   const t0=Date.now();
+  /* Jeton secret lié à (salon, identité) : délivré par le serveur au premier join, il prouve
+     qu'on est bien le propriétaire de ce cid (empêche d'usurper l'hôte ou un autre joueur). */
+  const tkKey="soiree:tk:"+room;
+  const getTk=()=>{try{return localStorage.getItem(tkKey)||""}catch(e){return""}};
+  const setTk=t=>{try{if(t)localStorage.setItem(tkKey,t)}catch(e){}};
   const post=(path,body)=>fetch("/api/rooms/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const setStatus=s=>{if(R.status===s)return;R.status=s;netBanner(s);R.statCb.forEach(f=>{try{f(s)}catch(e){}})};
 
   async function connect(first){
-    const jr=await post("join",{room,cid:ME,create:first?!!o.create:false,resume:first?!!o.resume:true,wasHost:R.isHost||!!o.wasHost});
+    const jr=await post("join",{room,cid:ME,create:first?!!o.create:false,resume:first?!!o.resume:true,wasHost:R.isHost||!!o.wasHost,token:getTk()});
     const j=await jr.json().catch(()=>({}));
     if(!jr.ok||!j.ok){const e=new Error(j.error||"Salon introuvable");e.status=jr.status;e.code=j.code;throw e}
+    if(j.token)setTk(j.token);
     if(first)Net.clock=j.serverNow-(t0+Date.now())/2;
     R.conn=j.conn;const wasHost=R.isHost;
     R.hostCid=j.hostCid||"";R.isHost=!!j.host;R.epoch=j.epoch||0;
@@ -75,7 +90,7 @@ async join(room,o){
       if(R.isHost&&!was)R.promCb.forEach(f=>f(d.snap||null,false));
       else if(!R.isHost&&was)R.demCb.forEach(f=>f());
       R.epoch=d.epoch||R.epoch;const f=R.cb.get("__h");f&&f(d)});
-    es.addEventListener("evt",e=>{R.lastRx=Date.now();let m=null;try{m=JSON.parse(e.data)}catch(x){}if(!m)return;Net.clock=m.serverNow-Date.now();const f=R.cb.get(m.topic);f&&f(m.data,{from:m.from})});
+    es.addEventListener("evt",e=>{R.lastRx=Date.now();let m=null;try{m=JSON.parse(e.data)}catch(x){}if(!m)return;Net.clock=m.serverNow-Date.now();const f=R.cb.get(m.topic);f&&f(m.data,{from:m.from,cid:m.cid})});
     es.onerror=()=>{
       if(R.closed)return;
       setStatus("reconnecting");
@@ -85,7 +100,9 @@ async join(room,o){
   function scheduleRejoin(delay){
     if(R.closed||R.rj)return;
     const d=delay??Math.min(8000,1000*2**Math.min(R.tries++,3));
-    R.rj=setTimeout(async()=>{R.rj=null;if(R.closed)return;try{await connect(false)}catch(e){if(R.closed)return;setStatus("reconnecting");scheduleRejoin()}},d);
+    R.rj=setTimeout(async()=>{R.rj=null;if(R.closed)return;try{await connect(false)}catch(e){if(R.closed)return;
+      if(e&&e.code==="badid"){R.closed=true;netBanner("online");try{R.es&&R.es.close()}catch(x){}try{localStorage.removeItem(tkKey)}catch(x){}toast("Session refusée : reprends la partie depuis l'accueil.");setTimeout(()=>{location.href="/"},1600);return}
+      setStatus("reconnecting");scheduleRejoin()}},d);
   }
   R.reconnectNow=()=>{if(R.closed)return;try{R.es&&R.es.close()}catch(e){}clearTimeout(R.rj);R.rj=null;setStatus("reconnecting");scheduleRejoin(50)};
 
@@ -150,6 +167,7 @@ async enter(o){
       if(retry>0&&(e.code==="noroom"||!e.status)){retry--;say("⏳ En attente de l’hôte…");await sleep(1500);continue}
       if(o.resume&&!e.status&&net++<5){say("📶 Reconnexion…");await sleep(2000);continue}
       if(o.resume)Sess.clear(o.game);
+      if(e.code==="badid"){try{localStorage.removeItem("soiree:tk:"+o.room(code))}catch(x){}say("Cette partie est liée à un autre appareil : demande le lien de la partie ou crée un nouveau salon.");return null}
       say(o.resume?"La partie n’existe plus. Tu peux en créer une nouvelle.":(e.message||"Connexion impossible"));
       return null;
     }
@@ -171,5 +189,10 @@ addEventListener("online",_wake);
 addEventListener("pageshow",e=>{if(e.persisted)_wake()});
 setInterval(()=>{Net._all.forEach(R=>{if(!R.closed&&R.status==="online"&&Date.now()-R.lastRx>45000)R.reconnectNow()})},5000);
 
-/* Appli installable (PWA) : enregistre le service worker aussi quand on arrive directement sur un jeu via un lien */
-if("serviceWorker" in navigator&&location.protocol==="https:"){addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}
+/* Identité vérifiée par le relais : `meta.cid` remplace le champ `p` fourni par le client.
+   Les handlers « act » de l'hôte appellent trustedAct(d, meta) pour ne jamais croire un joueur sur parole. */
+function trustedAct(d,meta){if(meta&&meta.cid&&d&&typeof d==="object"&&!Array.isArray(d))d.p=meta.cid;return d}
+
+/* Appli installable (PWA) : enregistre le service worker aussi quand on arrive directement sur un jeu via un lien
+   (https en production, ou localhost pour tester l'installation sur ordinateur). */
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")){addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}

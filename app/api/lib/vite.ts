@@ -3,8 +3,11 @@ import type { HttpBindings } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import fs from "fs";
 import path from "path";
+import { safeOrigin } from "./security";
 
 type App = Hono<{ Bindings: HttpBindings }>;
+
+const FALLBACK_ORIGIN = "https://qui-de-nous-ulya.onrender.com";
 
 /**
  * Sert le site construit (dist/public).
@@ -20,11 +23,13 @@ export function serveStaticFiles(app: App) {
     if (raw === null) raw = fs.readFileSync(indexPath, "utf-8");
     return raw.replaceAll("%ORIGIN%", origin);
   };
-  const originOf = (c: { req: { header: (n: string) => string | undefined; url: string } }) => {
-    const proto = (c.req.header("x-forwarded-proto") ?? "").split(",")[0].trim() || new URL(c.req.url).protocol.replace(":", "");
-    const host = (c.req.header("x-forwarded-host") ?? c.req.header("host") ?? new URL(c.req.url).host).split(",")[0].trim();
-    return `${proto}://${host}`;
-  };
+  // Origine validée (lettres/chiffres/points uniquement) : impossible d'injecter du HTML
+  // dans les balises OG via un en-tête Host / X-Forwarded-Host forgé.
+  const originOf = (c: { req: { header: (n: string) => string | undefined; url: string } }) =>
+    safeOrigin(
+      { proto: c.req.header("x-forwarded-proto"), host: c.req.header("host") ?? c.req.header("x-forwarded-host"), url: c.req.url },
+      FALLBACK_ORIGIN,
+    );
 
   app.get("/", (c) => c.html(indexHtml(originOf(c))));
   app.get("/index.html", (c) => c.html(indexHtml(originOf(c))));

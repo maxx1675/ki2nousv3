@@ -252,6 +252,74 @@ function useClock() {
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
+/* ---------- Reprendre une partie quittée (sessions locales des jeux) ---------- */
+const SESS_GAME: Record<string, string> = {
+  bt: "blindtest",
+  cn: "codenames",
+  mim: "makeitmeme",
+  mt: "menteurs",
+  pr: "photoroulette",
+  pf: "pokerface",
+  qdn: "quidenous",
+  sj: "skyjo",
+  pt: "soiree",
+  uc: "undercover",
+  uno: "uno",
+  vt: "verites",
+  cg: "culturegame",
+  gp: "garlicphone",
+  mp: "mimicparty",
+};
+const GAME_BY_ID: Record<string, Game> = Object.fromEntries(GAMES.map((g) => [g.id, g]));
+
+type SavedSession = {
+  key: string;
+  game: string;
+  code: string;
+  name?: string;
+  host?: boolean;
+  left?: boolean;
+  leftAt?: number;
+  ts: number;
+};
+
+function loadSessions(): SavedSession[] {
+  const out: SavedSession[] = [];
+  try {
+    const now = Date.now();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith("soiree:sess:")) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const s = JSON.parse(raw) as Partial<SavedSession>;
+      if (!s || typeof s.code !== "string" || !/^[A-Z0-9]{4}$/.test(s.code)) continue;
+      if (now - Number(s.ts || 0) > 12 * 3600e3) continue;
+      const game = SESS_GAME[key.slice("soiree:sess:".length)];
+      if (!game || !GAME_BY_ID[game]) continue;
+      out.push({ key, game, code: s.code, name: s.name, host: !!s.host, left: !!s.left, leftAt: Number(s.leftAt || 0), ts: Number(s.ts || 0) });
+    }
+  } catch {
+    /* stockage indisponible */
+  }
+  return out.sort((a, b) => (b.leftAt || b.ts) - (a.leftAt || a.ts)).slice(0, 3);
+}
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice?: Promise<{ outcome: string }> };
+
+function isStandaloneMode(): boolean {
+  try {
+    return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  } catch {
+    return false;
+  }
+}
+
+function isIosDevice(): boolean {
+  const ua = navigator.userAgent || "";
+  return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 export default function Home() {
   const n = GAMES.length;
   const [pos, setPos] = useState(0); // position continue sur l'anneau (0 = 1er jeu au premier plan)
@@ -259,6 +327,10 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<HubSettings>(loadSettings);
   const [width, setWidth] = useState(() => (typeof window === "undefined" ? 1000 : window.innerWidth));
+  const [sessions, setSessions] = useState<SavedSession[]>(() => (typeof window === "undefined" ? [] : loadSessions()));
+  const [installEvt, setInstallEvt] = useState<InstallPromptEvent | null>(null);
+  const [iosHint, setIosHint] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const posRef = useRef(0);
   const animRef = useRef(0);
@@ -267,6 +339,68 @@ export default function Home() {
   useHubMusic(settings.music, settings.vol);
 
   const sel = mod(Math.round(pos), n);
+
+  useEffect(() => {
+    const refresh = () => setSessions(loadSessions());
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvt(e as InstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallEvt(null);
+      setInstalled(true);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const standalone = typeof window !== "undefined" && isStandaloneMode();
+  const showInstall = !standalone && !installed && (!!installEvt || isIosDevice());
+  const installApp = useCallback(async () => {
+    if (installEvt) {
+      try {
+        await installEvt.prompt();
+        const choice = await installEvt.userChoice;
+        if (choice?.outcome === "accepted") setInstalled(true);
+      } catch {
+        /* prompt refusé */
+      }
+      setInstallEvt(null);
+    } else {
+      setIosHint(true);
+    }
+  }, [installEvt]);
+
+  const resumeSession = useCallback((s: SavedSession) => {
+    const g = GAME_BY_ID[s.game];
+    if (!g?.path) return;
+    window.location.href = `${g.path}?c=${s.code}&rejoin=1`;
+  }, []);
+
+  const forgetSession = useCallback((s: SavedSession) => {
+    try {
+      localStorage.removeItem(s.key);
+    } catch {
+      /* stockage indisponible */
+    }
+    setSessions(loadSessions());
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.hubTheme = settings.theme;
@@ -333,13 +467,17 @@ export default function Home() {
         if (e.key === "Escape") setSettingsOpen(false);
         return;
       }
+      if (iosHint) {
+        if (e.key === "Escape") setIosHint(false);
+        return;
+      }
       if (e.key === "ArrowRight") rotate(1);
       else if (e.key === "ArrowLeft") rotate(-1);
       else if (e.key === "Enter") open(GAMES[mod(Math.round(posRef.current), n)]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rotate, open, settingsOpen, n]);
+  }, [rotate, open, settingsOpen, iosHint, n]);
 
   // Géométrie de l'anneau
   const small = width < 600;
@@ -404,6 +542,11 @@ const game = GAMES[sel];
           <span className="hub-name">Le Hub de Soirée</span>
         </div>
         <div className="hub-status">
+          {showInstall && (
+            <button type="button" className="hub-install-btn" onClick={installApp} title="Installer l'application sur ton téléphone">
+              📲 Installer
+            </button>
+          )}
           <span className="hub-pill" title="Jouez chacun sur votre écran">en ligne</span>
           <time className="hub-clock">{clock}</time>
           <span className="hub-avatar" aria-hidden="true">😎</span>
@@ -414,6 +557,27 @@ const game = GAMES[sel];
         <h1 className="hub-title">
           À quoi on joue <span className="hub-title-tilt">ce soir&nbsp;?</span>
         </h1>
+
+        {sessions.length > 0 && (
+          <section className="hub-resume" aria-label="Reprendre une partie">
+            {sessions.map((s) => {
+              const g = GAME_BY_ID[s.game];
+              return (
+                <div className="hub-resume-card" key={s.key}>
+                  <button type="button" className="hub-resume-main" onClick={() => resumeSession(s)}>
+                    <span className="hub-resume-emoji" aria-hidden="true">{g.emoji}</span>
+                    <span className="hub-resume-text">
+                      <strong>Reprendre · {g.title}</strong>
+                      <small>Salon {s.code}{s.host ? " · hôte" : ""}</small>
+                    </span>
+                    <span className="hub-resume-go" aria-hidden="true">→</span>
+                  </button>
+                  <button type="button" className="hub-resume-x" aria-label={`Oublier ${g.title}`} title="Oublier cette partie" onClick={() => forgetSession(s)}>✕</button>
+                </div>
+              );
+            })}
+          </section>
+        )}
 
         <div
           ref={stageRef}
@@ -561,6 +725,20 @@ const game = GAMES[sel];
             </div>
             <p className="hub-settings-hint">Complètes : éléments flottants en fond et logo animé. Tes réglages sont aussi utilisés dans les jeux.</p>
             <button className="hub-settings-close" onClick={() => setSettingsOpen(false)}>Fermer</button>
+          </section>
+        </div>
+      )}
+      {iosHint && (
+        <div className="hub-settings-overlay" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setIosHint(false); }}>
+          <section className="hub-settings hub-install-help" role="dialog" aria-modal="true" aria-labelledby="hub-install-title">
+            <h2 id="hub-install-title">📲 Installer sur iPhone / iPad</h2>
+            <ol className="hub-install-steps">
+              <li>Touche le bouton <strong>Partager</strong> <span aria-hidden="true">⬆️</span> en bas de Safari.</li>
+              <li>Fais défiler et choisis <strong>Sur l’écran d’accueil</strong>.</li>
+              <li>Touche <strong>Ajouter</strong> : l’appli s’ouvre en plein écran comme une vraie application.</li>
+            </ol>
+            <p className="hub-settings-hint">Sur Android, utilise le bouton « Installer » ou le menu <strong>⋮</strong> → <strong>Installer l’application</strong> dans Chrome.</p>
+            <button className="hub-settings-close" onClick={() => setIosHint(false)}>Compris</button>
           </section>
         </div>
       )}

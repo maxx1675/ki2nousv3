@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Make It Meme — Le Hub de Soirée</title>
 <meta name="theme-color" content="#c9ff3b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -705,7 +711,7 @@ async function startOnline(create, joinCode, o) {
   Sess.save("mim", { code, name: L.name, host: isHost });
   if (L.sessT) clearInterval(L.sessT);
   L.sessT = setInterval(() => Sess.touch("mim"), 20000);
-  Party.listen(R, code, () => Sess.clear("mim"));
+  Party.listen(R, code, () => Sess.leave("mim"));
 
   R.on("st", (d) => {
     if (isHost || !d) return;
@@ -717,7 +723,7 @@ async function startOnline(create, joinCode, o) {
     S = d;
     render();
   });
-  R.on("act", (d) => { if (isHost) act(d); });
+  R.on("act", (d, meta) => { if (isHost) act(trustedAct(d, meta)); });
   R.onPromote((snap) => onPromoted(snap));
   R.onDemote(() => {
     isHost = false;
@@ -1134,7 +1140,7 @@ function renderResults() {
     <div id="party-end"></div>`;
 
   if (R && code) {
-    Party.endCard("#party-end", { R, code, isHost, compact: !final, onLeave: () => Sess.clear("mim") });
+    Party.endCard("#party-end", { R, code, isHost, compact: !final, onLeave: () => Sess.leave("mim") });
   }
 }
 
@@ -1235,7 +1241,7 @@ window.copyRoomLink = async () => {
 window.confirmLeaveRoom = () => {
   if (!code && !R) return;
   try { if (R) R.leave(); } catch (e) {}
-  Sess.clear("mim");
+  Sess.leave("mim");
   if (L.sessT) { clearInterval(L.sessT); L.sessT = null; }
   if (L.hello) { clearInterval(L.hello); L.hello = null; }
   if (L.hl) { clearInterval(L.hl); L.hl = null; }

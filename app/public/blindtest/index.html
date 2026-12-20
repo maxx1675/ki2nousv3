@@ -4,6 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Blind Test</title>
 <meta name="theme-color" content="#7a3cff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/base.css">
@@ -703,11 +709,11 @@ async function enter(create,o){
   if(!x)return;
   R=x.R;code=x.code;isHost=R.host;
   Sess.save("bt",{code,name,host:isHost});setInterval(()=>Sess.touch("bt"),20000);
-  Party.listen(R,code,()=>Sess.clear("bt"));
+  Party.listen(R,code,()=>Sess.leave("bt"));
   R.on("st",d=>{if(isHost||!d)return;S=d;route()});
   R.on("play",p=>{if(isHost||!p)return;if(!L.cur||L.cur.r!==p.r){L.ok={};L.fb=null}L.cur=p;if(S&&S.ph==="round"&&p.r===S.r){L.playingR=p.r;playTrack(p);updGame()}else route()});
   R.on("fb",d=>{if(d&&d.r===S.r&&d.res){L.fb={r:d.r,res:d.res,at:Date.now(),try:d.try};d.res.forEach(x=>{if(x.ok)L.ok[x.f]=true});updGame()}});
-  R.on("act",(d,meta)=>{if(isHost)hostAct(d,meta&&meta.from)});
+  R.on("act",(d,meta)=>{if(isHost)hostAct(d,meta&&(meta.cid||meta.from))});
   R.on("rs",()=>{if(isHost)needResend()});
   R.onPromote(onPromoted);
   R.onDemote(()=>{isHost=false;toast("Un autre joueur est devenu l'hôte");route()});
@@ -1109,7 +1115,7 @@ function renderGame(fade){
       <div id="btMid"></div>
       ${isHost?`<button class="btn primary big" data-a="next">${S.last?"Résultats 🏆":"Chanson suivante →"}</button>`:'<p class="hint center">L\'hôte lance la suite.</p>'}
       <button class="link" data-a="leave">Quitter</button>`;
-    if(R&&code&&!S.last)Party.endCard("#btMid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("bt")});
+    if(R&&code&&!S.last)Party.endCard("#btMid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("bt")});
     updReveal();
   }else if(S.ph==="end"){
     const s=S.stats||{},rank=[...S.pl].sort((a,b)=>b.sc-a.sc),lo=rank[rank.length-1];
@@ -1126,7 +1132,7 @@ function renderGame(fade){
       ${isHost?'<button class="btn primary big" data-a="again">Rejouer 🔁</button>':'<p class="hint center">L\'hôte peut relancer une partie.</p>'}
       <button class="link" data-a="leave">Quitter</button>`;
     Gages.mount("#btgage",{R,who:lo?lo.n:"",fresh:true});
-    Party.endCard("#btendcard",{R,code,isHost,onLeave:()=>Sess.clear("bt")});
+    Party.endCard("#btendcard",{R,code,isHost,onLeave:()=>Sess.leave("bt")});
   }
 }
 function updGame(){
@@ -1197,7 +1203,7 @@ setInterval(()=>{
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a;
   if(a==="create")enter(true);else if(a==="join")enter(false);
-  else if(a==="leave"){Sess.clear("bt");R&&R.leave();location.href=location.pathname}
+  else if(a==="leave"){Sess.leave("bt");R&&R.leave();location.href=location.pathname}
   else if(a==="sound")unlockAudio();
  else if(a==="enable")unlockAudio();
   else if(a==="src")send({k:"cfg",cfg:{source:b.dataset.v}});

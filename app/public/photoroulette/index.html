@@ -4,6 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Photo Roulette</title>
 <meta name="theme-color" content="#ff4f8b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/base.css">
@@ -118,6 +124,14 @@ const fid=f=>f._fid||(f._fid=f._data?("ph:"+f.name+"|"+f.size):(f.name+"|"+f.siz
 try{$("#pname").value=localStorage.getItem("soiree:name")||""}catch(e){}
 
 /* ---------- médias ---------- */
+/* Seules les data-URL d'images raster / vidéos base64 sont acceptées : un invité ne peut pas
+   injecter de HTML ni de SVG dans les écrans des autres joueurs. */
+const MEDIA_IMG_RE=/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i;
+const MEDIA_VID_RE=/^data:video\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/i;
+function cleanMedia(data,kind){
+  if(typeof data!=="string"||data.length>=9e6)return "";
+  return (kind==="video"?MEDIA_VID_RE:MEDIA_IMG_RE).test(data)?data:"";
+}
 /* Décodage robuste : sur iPhone, certains fichiers (HEIC, photo très lourde) peuvent ne jamais
    déclencher onload/onerror. Un délai maximum évite de bloquer tout le tirage. */
 function shrink(file){
@@ -195,7 +209,7 @@ function validateDeck(){
   toast("✔ Jeu validé, en attente des autres joueurs");
 }
 function thumbHtml(m,i){
-  return `<span class="t">${m.kind==="video"?`<video src="${m.data}" muted playsinline></video>`:`<img src="${m.data}" alt="">`}<button data-a="swap" data-i="${i}" aria-label="Écarter et remplacer">✕</button></span>`;
+  return `<span class="t">${m.kind==="video"?`<video src="${esc(m.data)}" muted playsinline></video>`:`<img src="${esc(m.data)}" alt="">`}<button data-a="swap" data-i="${i}" aria-label="Écarter et remplacer">✕</button></span>`;
 }
 function paintThumbs(){
   const h=L.media.map(thumbHtml).join(""),k=L.media.map(m=>m.key).join("|");
@@ -323,8 +337,10 @@ function resetReserveUse(){L.used=new Set()}
 
 /* ---------- photos depuis le téléphone (QR code) ---------- */
 function addPhonePhoto(data){
-  if(!data||typeof data!=="string"||data.indexOf("data:image/")!==0)return false;
+  const clean=cleanMedia(data,"photo");
+  if(!clean)return false;
   if(L.pool.length>=400)return false;
+  data=clean;
   const f={name:"tel-"+Date.now()+"-"+Math.floor(Math.random()*1e6)+".jpg",size:data.length,lastModified:Date.now(),type:"image/jpeg",_data:data};
   f._fid="ph:"+f.name+"|"+f.size;
   L.pool.push(f);
@@ -368,7 +384,7 @@ async function phoneUploadFiles(files){
   const m=await shrink(f);if(!m||m.kind!=="photo")continue;
   try{await PHUR.emit("ph",{kind:"photo",data:m.data})}catch(e){}
   ok++;
-  if(box){const t=document.createElement("span");t.className="t";t.innerHTML=`<img src="${m.data}" alt="">`;box.append(t)}
+  if(box){const t=document.createElement("span");t.className="t";t.innerHTML=`<img src="${esc(m.data)}" alt="">`;box.append(t)}
   if(st)st.textContent=`✔ ${ok} photo(s) envoyée(s)`;
  }
  if(st){st.textContent=ok?`✔ ${ok} photo(s) envoyée(s). Tu peux en ajouter d’autres.`:"Aucune photo lisible n’a été envoyée.";st.className="hint center "+(ok?"ok":"")}
@@ -386,11 +402,11 @@ async function enter(create,o){
   if(!x)return;
   R=x.R;code=x.code;isHost=R.host;
   Sess.save("pr",{code,name,host:isHost});setInterval(()=>Sess.touch("pr"),20000);
-  Party.listen(R,code,()=>Sess.clear("pr"));
+  Party.listen(R,code,()=>Sess.leave("pr"));
   R.on("st",d=>{if(isHost||!d)return;S=d;route()});
-  R.on("ph",d=>{L.cur=d;if(S&&(S.ph==="round"||S.ph==="reveal"))route(true)});
+  R.on("ph",d=>{if(!d||typeof d!=="object")return;const data=cleanMedia(d.data,d.kind);if(!data)return;L.cur={mi:d.mi,q:d.q,kind:d.kind==="video"?"video":"photo",data};if(S&&(S.ph==="round"||S.ph==="reveal"))route(true)});
   R.on("priv",d=>{L.ownerKey=d.mi+":"+d.q;if(S&&S.ph==="round")updLive()});
-  R.on("act",d=>{if(isHost)hostAct(d)});
+  R.on("act",(d,meta)=>{if(isHost)hostAct(trustedAct(d,meta))});
   R.on("rs",()=>{if(!isHost)resendAll()});
   R.onPromote(onPromoted);
   R.onDemote(()=>{isHost=false;toast("Un autre joueur est devenu l’hôte");route()});
@@ -452,9 +468,9 @@ function hostAct(d){
   if(!isHost||!S)return;const p=d.p;
   if(d.k==="join"){const ex=S.pl.find(x=>x.id===p);if(ex)ex.n=d.n||ex.n;else if(S.ph==="lobby"&&S.pl.length<MAX)S.pl.push({id:p,n:(d.n||"?").slice(0,22),sc:0});}
   else if(d.k==="reset"&&S.pl.some(x=>x.id===p)){H.pool[p]=(H.pool[p]||[]).filter(m=>m.by);if(S.ph==="lobby")H.valid[p]=[];H.skip[p]=false}
-  else if(d.k==="media"&&S.pl.some(x=>x.id===p)){const a=H.pool[p]=H.pool[p]||[];if(a.filter(m=>!m.by).length<maxN()&&(d.data||"").length<9e6){const k=String(d.key||"").slice(0,12);a.push({kind:d.kind,data:d.data,by:null,owner:p,key:k});fillStub(k,d.data);if(S.ph==="lobby")H.valid[p]=[]}}
+  else if(d.k==="media"&&S.pl.some(x=>x.id===p)){const data=cleanMedia(d.data,d.kind);if(!data)return;const a=H.pool[p]=H.pool[p]||[];if(a.filter(m=>!m.by).length<maxN()){const k=String(d.key||"").slice(0,12);a.push({kind:d.kind==="video"?"video":"photo",data,by:null,owner:p,key:k});fillStub(k,data);if(S.ph==="lobby")H.valid[p]=[]}}
   else if(d.k==="drop"&&S.pl.some(x=>x.id===p)){const own=(H.pool[p]||[]).filter(m=>!m.by),k=String(d.key||"").slice(0,12),t=(k&&own.find(m=>m.key===k))||own[d.i|0];if(t){H.pool[p]=H.pool[p].filter(m=>m!==t);if(S.ph==="lobby")H.valid[p]=[]}}
-  else if(d.k==="plant"&&S.cfg.plant&&S.pl.some(x=>x.id===d.to)&&d.to!==p&&(d.data||"").length<9e6){{const k=String(d.key||"").slice(0,12);(H.pool[d.to]=H.pool[d.to]||[]).push({kind:d.kind,data:d.data,by:p,owner:d.to,key:k});fillStub(k,d.data)}}
+  else if(d.k==="plant"&&S.cfg.plant&&S.pl.some(x=>x.id===d.to)&&d.to!==p){const data=cleanMedia(d.data,d.kind);if(data){const k=String(d.key||"").slice(0,12);(H.pool[d.to]=H.pool[d.to]||[]).push({kind:d.kind==="video"?"video":"photo",data,by:p,owner:d.to,key:k});fillStub(k,data)}}
   else if(d.k==="val"&&(S.ph==="lobby"||S.ph==="ready")&&S.pl.some(x=>x.id===p)){
     const keys=Array.isArray(d.keys)?d.keys.filter(k=>typeof k==="string"&&k.length>0&&k.length<=24).slice(0,maxN()):[];
     H.valid[p]=keys;if(keys.length)H.skip[p]=false;
@@ -681,7 +697,7 @@ function renderLobby(){
    $("#startb").textContent=allValidated()?"Lancer 🚀":`En attente des validations (${nval}/${S.pl.length})`;
   }
 }
-function media(c,again){return c?(c.kind==="video"?`<video src="${c.data}" autoplay muted playsinline ${again?"loop":""}></video>`:`<img src="${c.data}" alt="Photo mystère">`):`<div class="ph">Chargement…</div>`}
+function media(c,again){return c?(c.kind==="video"?`<video src="${esc(c.data)}" autoplay muted playsinline ${again?"loop":""}></video>`:`<img src="${esc(c.data)}" alt="Photo mystère">`):`<div class="ph">Chargement…</div>`}
 function renderReady(){
   const st=$("#stage");if(!st)return;
   const m=S.mi+1,tot=cfgRounds();
@@ -748,7 +764,7 @@ function renderGame(fade){
      <div class="card"><h2>Points de la manche</h2>${rows}</div>
      <div id="ptmid"></div>
      ${isHost?`<button class="btn primary big" data-a="nextm">${S.lastM?"Résultats 🏆":"Manche suivante →"}</button>`:`<p class="hint center">L’hôte lance la suite.</p>`}`;
-    if(!S.lastM)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("pr")});
+    if(!S.lastM)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("pr")});
   }else if(S.ph==="end"){
     const s=S.stats||{},rank=[...S.pl].sort((a,b)=>b.sc-a.sc);
     st.innerHTML=`<div class="center"><div class="big-emoji">🏆</div><h1>Résultats</h1><p>${rank[0]?`<b>${esc(nm(rank[0].id))}</b> est le champion !`:"Partie terminée."}</p></div>
@@ -764,7 +780,7 @@ function renderGame(fade){
      <button class="link" data-a="leave">Quitter</button>`;
     const lo=[...S.pl].sort((a,b)=>a.sc-b.sc)[0];
     Gages.mount("#gage",{R,who:lo?lo.n:"",fresh:true});
-    Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("pr")});
+    Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("pr")});
   }
 }
 function renderOpts(){
@@ -806,7 +822,7 @@ setInterval(()=>{
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a;
   if(a==="create")enter(true);else if(a==="join")enter(false);
-  else if(a==="leave"){Sess.clear("pr");R&&R.leave();location.href=location.pathname}
+  else if(a==="leave"){Sess.leave("pr");R&&R.leave();location.href=location.pathname}
   else if(a==="pick"){L.appendMode=false;$("#files").click()}
   else if(a==="add"){L.appendMode=true;$("#files").click()}
   else if(a==="dir")$("#dir").click();

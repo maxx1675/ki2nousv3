@@ -4,6 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Undercover</title>
 <meta name="theme-color" content="#19c7b0">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/base.css">
@@ -378,7 +384,7 @@ function rResult(){
  ${S.win?`<div class="ban">${S.win==="civil"?"Il ne reste que des Civils !":"Il ne reste qu’un seul Civil !"}</div>`:""}
  <div id="ptmid"></div>
  ${isHost?`<button class="btn primary big" data-a="next">${S.win?"Voir les résultats 🏆":"Manche suivante →"}</button>`:`<p class="hint center">L’hôte continue…</p>`}`;
- if(!local()&&R&&code&&!S.win)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("uc")});
+ if(!local()&&R&&code&&!S.win)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("uc")});
 }
 function rEnd(){
  const w=S.win,txt=w==="civil"?"Les Civils gagnent ! 🎉":w==="inf"?"Les infiltrés gagnent ! 😈":"Mr. White a deviné le mot ! 🎯";
@@ -389,7 +395,7 @@ function rEnd(){
  ${isHost?`<button class="btn primary big" data-a="again">Rejouer (scores conservés)</button>`:`<p class="hint center">L’hôte peut relancer.</p>`}<button class="link" data-a="leave">Quitter</button>`;
  const lo=[...S.pl].sort((a,b)=>(a.g||0)-(b.g||0))[0];
  Gages.mount("#gage",{R:local()?null:R,who:lo?lo.n:""});
- if(!local())Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("uc")});
+ if(!local())Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("uc")});
 }
 function renderPrompt(){
  const pr=S.pr,who=pr.who;
@@ -426,7 +432,7 @@ async function startOnline(mode,create,joinCode,o){
  if(create&&!isHost){R.leave();R=null;if(o.code){if(o.retry>0){await sleep(1500);return startOnline(mode,true,null,{...o,retry:o.retry-1})}return msg("Ce code est déjà utilisé, réessaie.")}return startOnline(mode,true,null,o)}
  Sess.save("uc",{code,name,host:isHost,mode});
  setInterval(()=>Sess.touch("uc"),20000);
- Party.listen(R,code,()=>Sess.clear("uc"));
+ Party.listen(R,code,()=>Sess.leave("uc"));
  R.on("st",d=>{if(isHost||!d)return;S=d;if(S.ph==="lobby")L.priv=null;
   // On se fie à la liste des votants diffusée par l'hôte : elle survit aux reconnexions.
   const votersNow=Array.isArray(d.voted)?d.voted:[];
@@ -434,7 +440,7 @@ async function startOnline(mode,create,joinCode,o){
   L.vn=d.vn;if(votersNow.includes(ME))L.voted=true;render()});
  R.on("priv",d=>{L.priv=d;render()});
  R.on("late",()=>{if(L.lateT&&Date.now()-L.lateT<8000)return;L.lateT=Date.now();toast("La partie a déjà commencé : tu rejoindras le salon à la prochaine partie.")});
- R.on("act",d=>{if(isHost)act(d)});
+ R.on("act",(d,meta)=>{if(isHost)act(trustedAct(d,meta))});
  R.onPromote(onPromoted);
  R.onDemote(()=>{isHost=false;toast("Un autre joueur est devenu l’hôte");render()});
  if(isHost){
@@ -486,7 +492,7 @@ document.addEventListener("click",async e=>{
  else if(a==="plist"){const l=await Net.pubList("uc");$("#publist").innerHTML=l.length?l.map(r=>`<button class="pick" data-a="jpub" data-c="${r.room.slice(3)}">${esc(r.host)} · ${r.count}/${r.max}</button>`).join(""):"<p class='hint'>Aucun salon public ouvert pour l’instant.</p>"}
  else if(a==="jpub")startOnline("private",false,d.c);
  else if(a==="copy"){const u=location.origin+location.pathname+"?c="+code;try{await navigator.clipboard.writeText(u);toast("Lien copié")}catch(x){prompt("Lien :",u)}}
- else if(a==="leave"){Sess.clear("uc");if(R)R.leave();location.href=location.pathname}
+ else if(a==="leave"){Sess.leave("uc");if(R)R.leave();location.href=location.pathname}
  else if(a==="peek"){L.show=!L.show;render()}
  else if(a==="gate"){L.gate=true;render()}
  else if(a==="add"){const i=$("#addn");send({k:"add",n:i.value})}

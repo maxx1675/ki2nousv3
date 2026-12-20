@@ -11,8 +11,11 @@
  *  - CLASSEMENT DE SOIRÉE : les résultats de chaque jeu s'additionnent par code de salon.
  */
 
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
 export type Sink = { send(event: string, data: unknown): void; close(): void };
 type Conn = { id: string; cid: string; sink: Sink };
+type Ticket = { room: Room; cid: string; exp: number };
 type Snap = { data: unknown; ts: number; epoch: number };
 export type Room = {
   name: string;
@@ -32,6 +35,13 @@ type Party = { code: string; ts: number; rows: Map<string, Row>; sids: Set<strin
 
 export const ROOM_RE = /^[A-Za-z0-9-]{3,16}$/;
 export const RANK_PTS = [10, 7, 5, 4, 3, 2];
+/** Sujets que seul l'hôte (ou le serveur) peut émettre : un invité ne doit pas pouvoir
+ *  fabriquer un faux état de partie, expulser quelqu'un ou lancer un jeu à sa place. */
+export const HOST_ONLY_TOPICS = new Set([
+  "st", "go", "back", "kick", "kicked", "late", "full", "priv", "key", "play", "content",
+  "err", "pv", "clips", "board", "mt-state",
+]);
+const MAX_ORDER = 128;
 
 export type RelayOpts = {
   now?: () => number;
@@ -39,21 +49,26 @@ export type RelayOpts = {
   roomTtlMs?: number;
   maxRooms?: number;
   maxConnsPerRoom?: number;
+  ticketTtlMs?: number;
+  secret?: string;
 };
 
 export type JoinResult =
-  | { ok: true; conn: string; host: boolean; epoch: number; hostCid: string; serverNow: number; snap?: unknown }
+  | { ok: true; conn: string; host: boolean; epoch: number; hostCid: string; serverNow: number; token: string; snap?: unknown }
   | { ok: false; status: number; error: string; code?: string };
 
 export class Relay {
   rooms = new Map<string, Room>();
   parties = new Map<string, Party>();
   publicRooms = new Map<string, { game: string; room: string; host: string; count: number; max: number; ts: number }>();
+  tickets = new Map<string, Ticket>();
   now: () => number;
   hostGraceMs: number;
   roomTtlMs: number;
   maxRooms: number;
   maxConnsPerRoom: number;
+  ticketTtlMs: number;
+  secret: string;
 
   constructor(o: RelayOpts = {}) {
     this.now = o.now ?? Date.now;
@@ -61,6 +76,31 @@ export class Relay {
     this.roomTtlMs = o.roomTtlMs ?? 20 * 60_000;
     this.maxRooms = o.maxRooms ?? 2000;
     this.maxConnsPerRoom = o.maxConnsPerRoom ?? 32;
+    this.ticketTtlMs = o.ticketTtlMs ?? 2 * 60_000;
+    this.secret = o.secret ?? randomBytes(32).toString("hex");
+  }
+
+  /* ---------- jetons d'identité ---------- */
+  /** Jeton secret lié au couple (salon, cid). Sans lui, impossible de reprendre l'identité
+   *  d'un joueur déjà présent (et surtout pas celle de l'hôte). */
+  tokenFor(room: string, cid: string): string {
+    return createHmac("sha256", this.secret).update(`${room}\n${cid}`).digest("base64url");
+  }
+  private validToken(room: Room, cid: string, token: string): boolean {
+    if (!token) return false;
+    const a = Buffer.from(token);
+    const b = Buffer.from(this.tokenFor(room.name, cid));
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+  private pruneTickets() {
+    const t = this.now();
+    if (this.tickets.size < 5000) return;
+    for (const [k, v] of this.tickets) if (v.exp < t) this.tickets.delete(k);
+    while (this.tickets.size > 10000) {
+      const first = this.tickets.keys().next().value;
+      if (first === undefined) break;
+      this.tickets.delete(first);
+    }
   }
 
   /* ---------- utilitaires ---------- */
@@ -87,19 +127,27 @@ export class Relay {
   }
 
   /* ---------- connexion ---------- */
-  join(p: { room: unknown; cid: unknown; create?: unknown; resume?: unknown; wasHost?: unknown }): JoinResult {
+  join(p: { room: unknown; cid: unknown; create?: unknown; resume?: unknown; wasHost?: unknown; token?: unknown }): JoinResult {
     const name = String(p.room ?? "");
     const cid = String(p.cid ?? "");
-    if (!ROOM_RE.test(name) || !cid || cid.length > 32) return { ok: false, status: 400, error: "Salon introuvable" };
+    if (!ROOM_RE.test(name) || !cid || cid.length > 32 || !/^[A-Za-z0-9_.-]+$/.test(cid)) {
+      return { ok: false, status: 400, error: "Salon introuvable" };
+    }
     const create = p.create === true;
     const resume = p.resume === true;
     const wasHost = p.wasHost === true;
+    const token = typeof p.token === "string" ? p.token.slice(0, 128) : "";
     let room = this.rooms.get(name);
+    let fresh = false;
 
-    // Un vieux salon vide avec le même code : celui qui CRÉE repart de zéro.
+    // Un vieux salon vide avec le même code : seul un membre qui prouve son identité
+    // (jeton) peut le recréer ; sinon on ne détruit pas le salon et le client créateur
+    // choisira un autre code (Net.enter voit host:false).
     if (room && create && room.conns.size === 0) {
-      this.rooms.delete(name);
-      room = undefined;
+      if (room.order.includes(cid) && this.validToken(room, cid, token)) {
+        this.rooms.delete(name);
+        room = undefined;
+      }
     }
     if (!room) {
       if (!create && !resume) return { ok: false, status: 404, error: "Salon introuvable", code: "noroom" };
@@ -107,32 +155,42 @@ export class Relay {
       if (this.rooms.size >= this.maxRooms) return { ok: false, status: 503, error: "Trop de salons actifs" };
       room = this.newRoom(name);
       this.rooms.set(name, room);
+      fresh = true;
+    } else if (room.order.includes(cid) || room.hostCid === cid) {
+      // cid déjà connu du salon : le jeton est obligatoire (empêche d'usurper l'hôte ou un joueur).
+      if (!this.validToken(room, cid, token)) {
+        return { ok: false, status: 403, error: "Identité refusée : reprends la partie depuis ton appareil.", code: "badid" };
+      }
     }
     // salon sans hôte (tout neuf, ou recréé après un redémarrage du serveur) :
     // le créateur, ou l'ancien hôte qui revient, devient hôte tout de suite.
-    if (!room.hostCid && (create || wasHost)) {
+    if (!room.hostCid && (create || (wasHost && (fresh || room.order.includes(cid))))) {
       room.hostCid = cid;
       room.hostLostAt = 0;
     }
-    if (!room.order.includes(cid)) room.order.push(cid);
+    if (!room.order.includes(cid) && room.order.length < MAX_ORDER) room.order.push(cid);
     room.lastActive = this.now();
     const host = room.hostCid === cid;
     const conn = crypto.randomUUID();
-    const res: JoinResult = { ok: true, conn, host, epoch: room.epoch, hostCid: room.hostCid, serverNow: this.now() };
+    this.tickets.set(conn, { room, cid, exp: this.now() + this.ticketTtlMs });
+    this.pruneTickets();
+    const res: JoinResult = { ok: true, conn, host, epoch: room.epoch, hostCid: room.hostCid, serverNow: this.now(), token: this.tokenFor(name, cid) };
     if (host && room.snap) res.snap = room.snap.data;
     return res;
   }
 
-  /** Branche un flux SSE. */
+  /** Branche un flux SSE. Le billet `conn` doit avoir été délivré par join() pour ce couple (salon, cid). */
   open(roomName: string, cid: string, conn: string, sink: Sink): { ok: true; close: () => void } | { ok: false; status: number } {
     if (!ROOM_RE.test(roomName) || !cid || cid.length > 32 || !conn || conn.length > 64) return { ok: false, status: 400 };
     const room = this.rooms.get(roomName);
     if (!room) return { ok: false, status: 404 };
+    const ticket = this.tickets.get(conn);
+    if (!ticket || ticket.room !== room || ticket.cid !== cid || ticket.exp < this.now()) return { ok: false, status: 403 };
     if (room.conns.size >= this.maxConnsPerRoom && !room.conns.has(conn)) return { ok: false, status: 429 };
     const old = room.conns.get(conn);
     if (old && old.sink !== sink) old.sink.close();
     room.conns.set(conn, { id: conn, cid, sink });
-    if (!room.order.includes(cid)) room.order.push(cid);
+    if (!room.order.includes(cid) && room.order.length < MAX_ORDER) room.order.push(cid);
     room.emptySince = 0;
     room.lastActive = this.now();
     if (cid === room.hostCid) room.hostLostAt = 0;
@@ -176,8 +234,13 @@ export class Relay {
     if (!topic || topic.length > 24) return { ok: false as const, status: 400, error: "Sujet invalide" };
     const sender = room.conns.get(from);
     if (!sender) return { ok: false as const, status: 403, error: "Connexion inconnue", code: "noconn" };
+    if (HOST_ONLY_TOPICS.has(topic) && sender.cid !== room.hostCid) {
+      return { ok: false as const, status: 403, error: "Réservé à l'hôte" };
+    }
     room.lastActive = this.now();
-    const payload = { topic, data: p.data, from, serverNow: this.now() };
+    // `cid` est l'identité vérifiée par le relais (jeton) : les clients l'utilisent à la place
+    // du champ `p` fourni par l'émetteur pour savoir qui agit réellement.
+    const payload = { topic, data: p.data, from, cid: sender.cid, serverNow: this.now() };
     let delivered = 0;
     const targetCid = to === "host" ? room.hostCid : to;
     for (const [id, cn] of room.conns) {
@@ -241,10 +304,13 @@ export class Relay {
   setPublic(b: { room?: unknown; game?: unknown; host?: unknown; count?: unknown; max?: unknown; close?: unknown }) {
     const room = String(b.room ?? "");
     const game = String(b.game ?? "").slice(0, 16);
-    if (!ROOM_RE.test(room) || !game) return false;
+    if (!ROOM_RE.test(room) || !/^[A-Za-z0-9_-]{1,16}$/.test(game)) return false;
     if (b.close) this.publicRooms.delete(room);
     else if (this.publicRooms.size < 2000) {
-      this.publicRooms.set(room, { game, room, host: String(b.host ?? "").slice(0, 20), count: Number(b.count) || 1, max: Number(b.max) || 20, ts: this.now() });
+      const max = Math.max(2, Math.min(64, Math.round(Number(b.max)) || 20));
+      const count = Math.max(1, Math.min(max, Math.round(Number(b.count)) || 1));
+      const host = String(b.host ?? "").replace(/[<>"'`\u0000-\u001f]/g, "").trim().slice(0, 20);
+      this.publicRooms.set(room, { game, room, host, count, max, ts: this.now() });
     }
     return true;
   }

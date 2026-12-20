@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff4f8b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <title>Qui de nous ?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -352,7 +358,7 @@ function send(d){
 }
 function bind(){
   R.on("st", d => { if(isHost||!d||typeof d.h!=="string"||!Array.isArray(d.pl)) return; S=d; lastSt=Date.now(); render(); });
-  R.on("act", d => { if(isHost) hostAct(d); });
+  R.on("act", (d, meta) => { if(isHost) hostAct(trustedAct(d, meta)); });
   R.on("pic", onPic);
   R.on("needpic", d=>{
     if(!d||!S||S.ph!=="play"||!S.r||S.r.type!=="photo"||d.i!==S.i||!PH.img) return;
@@ -362,7 +368,7 @@ function bind(){
   R.onPeers(() => { if(!S) return; if(isHost){ const b=S.st; auto(); if(S.st!==b) bc(); } render(); });
   R.onPromote(onPromoted);
   R.onDemote(() => { isHost=false; toast("Un autre joueur est devenu l’hôte"); L.rk=""; render(); });
-  Party.listen(R,code,()=>Sess.clear("qdn"));
+  Party.listen(R,code,()=>Sess.leave("qdn"));
 }
 /* Passage de relais : l'hôte a disparu, le serveur nous désigne avec la dernière « photo » de la partie */
 function onPromoted(snap){
@@ -631,7 +637,7 @@ async function addPhotos(files){
 }
 function refreshPhotos(){
   $("#cons").checked=L.ok; $("#files").disabled=!L.ok||L.photos.length>=12;
-  $("#thumbs").innerHTML=L.photos.map((u,k)=>`<span class="th"><img src="${u}" alt="Photo ${k+1}"><button data-act="rmph" data-k="${k}" aria-label="Retirer la photo ${k+1}">×</button></span>`).join("");
+  $("#thumbs").innerHTML=L.photos.map((u,k)=>`<span class="th"><img src="${esc(u)}" alt="Photo ${k+1}"><button data-act="rmph" data-k="${k}" aria-label="Retirer la photo ${k+1}">×</button></span>`).join("");
 }
 const syncProf = () => send({k:"prof",ok:L.ok?1:0,np:L.photos.length});
 function cand(){
@@ -684,7 +690,7 @@ function render(){
     game(); L.rk=k;
     if(S.st==="res"&&S.i<(S.N||1)-1){
       const d=document.createElement("div");d.id="midLobby";$("#game").append(d);
-      Party.endCard(d,{R,code,isHost,compact:true,onLeave:()=>Sess.clear("qdn")});
+      Party.endCard(d,{R,code,isHost,compact:true,onLeave:()=>Sess.leave("qdn")});
     }
     $("#game").classList.toggle("stepfx",nw);
     if(nw&&(S.st==="res"||S.sub==="r")) confetti();
@@ -902,9 +908,9 @@ function game(){
   else if(S.st==="prep"){
     const u=me&&cand();
     b = !me ? `<p class="big">📸 ${esc(nm(r.who))} choisit une photo…</p>`
-      : u ? `<p class="who">Voici une photo tirée au hasard dans ta galerie. Le groupe ne la verra que si tu la valides.</p><img class="ph" src="${u}" alt="Ta photo"><div class="nav"><button class="btn" data-act="other">🔄 Une autre</button><button class="btn primary" data-act="show">✅ Montrer au groupe</button></div><button class="link" data-act="phskip">Je préfère passer ma manche</button>`
+      : u ? `<p class="who">Voici une photo tirée au hasard dans ta galerie. Le groupe ne la verra que si tu la valides.</p><img class="ph" src="${esc(u)}" alt="Ta photo"><div class="nav"><button class="btn" data-act="other">🔄 Une autre</button><button class="btn primary" data-act="show">✅ Montrer au groupe</button></div><button class="link" data-act="phskip">Je préfère passer ma manche</button>`
       : `<p class="big">Tu n’as plus de photo à proposer.</p><button class="btn" data-act="phskip">Passer ma manche</button>`;
-  } else b=`<p class="big">À qui est cette photo&nbsp;?</p>`+(PH.i===S.i&&PH.img?`<img class="ph" src="${PH.img}" alt="Photo mystère">`:`<p class="hint">Chargement de la photo…</p>`);
+  } else b=`<p class="big">À qui est cette photo&nbsp;?</p>`+(PH.i===S.i&&PH.img?`<img class="ph" src="${esc(PH.img)}" alt="Photo mystère">`:`<p class="hint">Chargement de la photo…</p>`);
   if(S.st!=="prep") b+=`<p class="how">${M.how}</p>`;
   if(r.type==="description"){
     b+=`<p class="how">🎯 Consigne : ${esc(r.rule)}.</p>`;
@@ -964,7 +970,7 @@ function end(){
     +`<div id="gage"></div><div id="ptend"></div><button class="link" data-act="leave">Quitter le salon</button>`;
   const lo=[...S.pl].sort((a,b)=>(S.sc[a.id]||0)-(S.sc[b.id]||0))[0];
   Gages.mount("#gage",{R,who:lo?lo.n:""});
-  Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("qdn")});
+  Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("qdn")});
 }
 
 /* ---------- Salons ---------- */
@@ -1147,7 +1153,7 @@ function act(a,b){
     case "forget": clearSess(); $("#rejoin").hidden=true; break;
     case "create": $("#rejoin").hidden=true; enter(true); break;
     case "join": enter(false); break;
-    case "leave": if(S&&S.ph!=="lobby"&&!confirm("Quitter la partie en cours ?")) break; clearSess(); leave(); break;
+    case "leave": if(S&&S.ph!=="lobby"&&!confirm("Quitter la partie en cours ?")) break; Sess.leave("qdn"); leave(); break;
     case "rm": case "rp": if(isHost){ L.cfg.rounds=clamp(L.cfg.rounds+(a==="rp"?1:-1)); bc(); render(); } break;
     case "start": if(isHost&&!problem()) startGame(); break;
     case "addmine": { const q=String($("#mineq").value||"").replace(/[\u0000-\u001f\u007f<>]/g,"").replace(/\s+/g," ").trim().slice(0,160); if(!q) break; const t=$("#minetype").value;

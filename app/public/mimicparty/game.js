@@ -112,7 +112,7 @@
       Sess.save("mp", { code: code, name: L.name, host: isHost });
       if (L.sessT) clearInterval(L.sessT);
       L.sessT = setInterval(function () { Sess.touch("mp"); }, 20000);
-      Party.listen(R, code, function () { Sess.clear("mp"); });
+      Party.listen(R, code, function () { Sess.leave("mp"); });
       bindNet();
       if (isHost) {
         if (L.hello) { clearInterval(L.hello); L.hello = null; }
@@ -140,7 +140,7 @@
       S = d;
       render();
     });
-    R.on("act", function (d) { if (isHost) act(d); });
+    R.on("act", function (d, meta) { if (isHost) act(trustedAct(d, meta)); });
     R.on("meme", function (d) { if (!d) return; onMemeShared(d); });
     R.on("clips", function (d) { if (!isHost) receiveClips(d); });
     R.on("full", function () {
@@ -1639,7 +1639,7 @@
     if (L.hello) { clearInterval(L.hello); L.hello = null; }
     if (L.sessT) { clearInterval(L.sessT); L.sessT = null; }
     R = null; code = ""; S = null; isHost = false;
-    Sess.clear("mp");
+    Sess.leave("mp");
     renderHome();
   }
 

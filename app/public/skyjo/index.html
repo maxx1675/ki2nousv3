@@ -4,6 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Skyjo</title>
 <meta name="theme-color" content="#2d7ff9">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Soirée">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/base.css">
@@ -308,7 +314,7 @@ function startOnline(create,joinCode,o){
   }
   Sess.save("sj",{code,name,host:isHost});
   if(!L.touch)L.touch=setInterval(()=>Sess.touch("sj"),20000);
-  Party.listen(R,code,()=>Sess.clear("sj"));
+  Party.listen(R,code,()=>Sess.leave("sj"));
   R.on("st",d=>{
    if(isHost||!d)return;
    S=d;
@@ -316,7 +322,7 @@ function startOnline(create,joinCode,o){
    render();
   });
   R.on("priv",d=>{if(d&&d.k==="draw"){L.drawn=d.v;render()}});
-  R.on("act",d=>{if(isHost)act(d)});
+  R.on("act",(d,meta)=>{if(isHost)act(trustedAct(d,meta))});
   R.on("late",()=>{if(L.lateT&&Date.now()-L.lateT<8000)return;L.lateT=Date.now();toast("La partie a déjà commencé : tu pourras rejoindre la prochaine.")});
   R.onPromote(onPromoted);
   R.onDemote(()=>{isHost=false;toast("Un autre joueur est devenu l’hôte");render()});
@@ -633,7 +639,7 @@ function renderRound(){
  <div id="ptmid"></div>
  ${isHost?`<button class="btn primary big" data-a="next">${S.over?"Voir les résultats 🏆":"Manche suivante →"}</button>`:`<p class="hint center">L’hôte lance la suite.</p>`}
  <button class="link" data-a="leave">Quitter la partie</button>`;
- if(!S.over&&R&&code)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.clear("sj")});
+ if(!S.over&&R&&code)Party.endCard("#ptmid",{R,code,isHost,compact:true,onLeave:()=>Sess.leave("sj")});
 }
 function renderEnd(){
  const rank=sortAsc(),w=rank[0];
@@ -646,7 +652,7 @@ function renderEnd(){
  <button class="link" data-a="leave">Quitter la partie</button>`;
  const lo=rank[rank.length-1];
  Gages.mount("#gage",{R,who:lo?lo.n:"",fresh:true});
- if(R&&code)Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.clear("sj")});
+ if(R&&code)Party.endCard("#ptend",{R,code,isHost,onLeave:()=>Sess.leave("sj")});
 }
 
 /* ===================== ÉVÉNEMENTS ===================== */
@@ -665,7 +671,7 @@ document.addEventListener("click",e=>{
  else if(a==="skipTurn"){if(isHost&&confirm("Passer le tour du joueur en cours ?"))send({k:"skipTurn"})}
  else if(a==="next")send({k:"next"});
  else if(a==="again")send({k:"again"});
- else if(a==="leave"){Sess.clear("sj");if(R)R.leave();location.href=Party.salon(code)}
+ else if(a==="leave"){Sess.leave("sj");if(R)R.leave();location.href=Party.salon(code)}
 });
 addEventListener("beforeunload",()=>R&&R.leave());
 render();

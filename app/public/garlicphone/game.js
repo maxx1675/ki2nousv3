@@ -461,7 +461,7 @@ async function startOnline(create, joinCode, o) {
 
   Sess.save(GAME, { code, name, host: isHost });
   if (!L.touch) L.touch = setInterval(() => Sess.touch(GAME), 20000);
-  Party.listen(R, code, () => Sess.clear(GAME));
+  Party.listen(R, code, () => Sess.leave(GAME));
 
   R.on("st", (d) => {
     if (isHost || !d) return;
@@ -492,8 +492,8 @@ async function startOnline(create, joinCode, o) {
     msg("Le salon est complet (8 joueurs maximum).");
     toast("Salon complet");
   });
-  R.on("act", (d) => {
-    if (isHost) hostAct(d);
+  R.on("act", (d, meta) => {
+    if (isHost) hostAct(trustedAct(d, meta));
   });
   R.onPromote((snap) => {
     isHost = true;
@@ -1317,7 +1317,7 @@ function renderEnd(root) {
   </section>
   <div id="gp-endcard"></div>`;
   const el = document.querySelector("#gp-endcard");
-  if (el) Party.endCard(el, { code, R, isHost, onLeave: () => Sess.clear(GAME) });
+  if (el) Party.endCard(el, { code, R, isHost, onLeave: () => Sess.leave(GAME) });
 }
 
 /* ------------------------------ Interactions ----------------------------- */
